@@ -10,7 +10,7 @@
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",
     "dist:linux": "electron-builder --linux",
-    "release": "electron-builder --win --publish always"
+    "release": "electron-builder --win --publish never"
   },
   "author": "Lemon Client",
   "license": "MIT",

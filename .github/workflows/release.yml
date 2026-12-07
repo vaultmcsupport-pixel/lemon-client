@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.2.0 (matching package.json "version") to build and publish.
+# Push a tag like v0.3.0 (matching package.json "version") to build and publish.
 # The installed app checks these Releases on every launch and updates itself.
 on:
   push:
@@ -19,6 +19,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run release
+      # Build only. electron-builder's own publisher can create the same release
+      # twice in a race, which breaks the update feed, so upload in one step below.
+      - run: npx electron-builder --win --publish never
+      - name: Publish release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --title "$V" --notes "Lemon Client $V" --latest \
+            "dist/Lemon-Client-Setup-$V.exe" "dist/Lemon-Client-Setup-$V.exe.blockmap" dist/latest.yml
