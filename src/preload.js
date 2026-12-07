@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('lemon', {
   modrinth: {
     search: opts => ipcRenderer.invoke('modrinth:search', opts),
     installed: () => ipcRenderer.invoke('modrinth:installed'),
+    installedList: () => ipcRenderer.invoke('modrinth:installedList'),
     install: opts => ipcRenderer.invoke('modrinth:install', opts),
     uninstall: id => ipcRenderer.invoke('modrinth:uninstall', id),
   },

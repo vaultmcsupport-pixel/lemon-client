@@ -39,11 +39,17 @@
     <main>
       <!-- PLAY -->
       <section class="page active" id="page-home">
-        <div class="summary">
-          <img src="../../assets/icon.png" alt="" class="summary-icon" />
-          <div>
+        <div class="stage">
+          <div class="slot skin-slot"><img id="skin" alt="Your Minecraft skin" /></div>
+          <div class="stage-info">
             <h1 id="summary-title">Minecraft</h1>
-            <p class="sub" id="summary-sub">Game files and Java are downloaded automatically the first time you play a version.</p>
+            <p class="sub" id="summary-sub"></p>
+            <div class="inv-head"><span>Installed from Modrinth</span><span id="inv-count" class="meta"></span></div>
+            <div class="inv" id="inv"></div>
+            <div class="inv-empty" id="inv-empty" hidden>
+              <p class="sub">Nothing installed yet</p>
+              <button class="btn-2" id="go-browse">Browse Modrinth</button>
+            </div>
           </div>
         </div>
 
@@ -57,7 +63,7 @@
             <label for="loader">Loader</label>
             <select id="loader">
               <option value="vanilla">Vanilla</option>
-              <option value="fabric">Fabric (needed for mods and shaders)</option>
+              <option value="fabric">Fabric (for mods and shaders)</option>
             </select>
           </div>
           <div class="progress-wrap" aria-live="polite">

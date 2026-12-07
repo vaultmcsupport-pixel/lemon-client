@@ -14,6 +14,7 @@ $('#btn-close').onclick = L.win.close;
 // ---- navigation ----
 document.querySelectorAll('.nav').forEach(btn => {
   btn.onclick = () => {
+    if (btn.dataset.page === 'home') refreshInstalled();
     document.querySelectorAll('.nav').forEach(b => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === `page-${btn.dataset.page}`));
   };
@@ -33,21 +34,22 @@ const cleanErr = e => String(e?.message || e).replace(/^Error invoking remote me
 
 // ---- account ----
 function renderAccount() {
+  renderSkin();
   const el = $('#account');
   el.textContent = '';
   if (account) {
     el.innerHTML = `
       <div class="who">
-        <img src="https://mc-heads.net/avatar/${encodeURIComponent(account.uuid)}/34" alt="" />
+        <div class="slot avatar"><img src="https://mc-heads.net/avatar/${encodeURIComponent(account.uuid)}/32" alt="" /></div>
         <div><div class="name"></div><div class="small">Microsoft account</div></div>
       </div>
-      <button class="logout">Sign out</button>`;
+      <button class="logout btn-2">Sign out</button>`;
     el.querySelector('.name').textContent = account.name;
     el.querySelector('.logout').onclick = async () => { account = await L.account.logout(); renderAccount(); };
   } else {
     el.innerHTML = `
       <div class="small mb">Not signed in</div>
-      <button class="login">Sign in with Microsoft</button>`;
+      <button class="login btn-2">Sign in with Microsoft</button>`;
     el.querySelector('.login').onclick = login;
   }
 }
@@ -87,15 +89,43 @@ $('#snapshots').onchange = async () => {
 $('#version').onchange = async () => { settings = await L.settings.set({ version: $('#version').value }); renderSummary(); };
 $('#loader').onchange = async () => { settings = await L.settings.set({ loader: $('#loader').value }); renderSummary(); };
 
-let installedCount = 0;
+let installedList = [];
+const TYPE_LABEL = { mod: 'Mod', resourcepack: 'Resource pack', shader: 'Shader' };
 function renderSummary() {
   const v = $('#version').value;
   const fabric = $('#loader').value === 'fabric';
-  $('#summary-title').textContent = v ? `Minecraft ${v}${fabric ? ' with Fabric' : ''}` : 'Minecraft';
-  $('#summary-sub').textContent = fabric
-    ? `${installedCount} item${installedCount === 1 ? '' : 's'} installed from Modrinth. Mods load when you press Play.`
-    : 'Vanilla. Switch the loader to Fabric to use mods and shaders from Browse.';
+  $('#summary-title').textContent = v ? `Minecraft ${v}` : 'Minecraft';
+  $('#summary-sub').textContent = fabric ? 'Fabric loader, mods load when you press Play' : 'Vanilla, switch the loader to Fabric to run mods and shaders';
+  const inv = $('#inv');
+  inv.innerHTML = '';
+  const MAX = 14;
+  for (const it of installedList.slice(0, MAX)) {
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.title = `${it.title} (${TYPE_LABEL[it.type] || 'Mod'})`;
+    if (it.icon) {
+      const img = document.createElement('img');
+      img.src = it.icon; img.alt = it.title; img.loading = 'lazy';
+      img.onerror = () => { img.remove(); slot.textContent = it.title[0]; };
+      slot.appendChild(img);
+    } else slot.textContent = (it.title || '?')[0];
+    inv.appendChild(slot);
+  }
+  if (installedList.length > MAX) {
+    const more = document.createElement('div');
+    more.className = 'slot more'; more.textContent = '+' + (installedList.length - MAX);
+    inv.appendChild(more);
+  }
+  $('#inv-count').textContent = installedList.length ? String(installedList.length) : '';
+  $('#inv-empty').hidden = installedList.length > 0;
+  inv.hidden = installedList.length === 0;
 }
+async function refreshInstalled() { installedList = await L.modrinth.installedList(); renderSummary(); }
+function renderSkin() {
+  const id = account ? account.uuid : 'MHF_Steve';
+  $('#skin').src = `https://mc-heads.net/body/${encodeURIComponent(id)}/220`;
+}
+$('#go-browse').onclick = () => document.querySelector('.nav[data-page="browse"]').click();
 
 // ---- launching ----
 function setBusy(b) {
@@ -206,7 +236,7 @@ function renderBrowseVersions() {
 function itemEl(h) {
   const el = document.createElement('div');
   el.className = 'item';
-  el.innerHTML = '<div class="noicon"></div><div class="info"><div class="t"></div><div class="d"></div><div class="dl"></div></div><button class="btn act"></button>';
+  el.innerHTML = '<div class="slot"><div class="noicon"></div></div><div class="info"><div class="t"></div><div class="d"></div></div><div class="dl meta"></div><button class="btn-2 act"></button>';
   if (h.icon) {
     const img = document.createElement('img');
     img.src = h.icon; img.alt = ''; img.loading = 'lazy';
@@ -217,7 +247,8 @@ function itemEl(h) {
   const by = document.createElement('small'); by.textContent = 'by ' + h.author;
   el.querySelector('.t').appendChild(by);
   el.querySelector('.d').textContent = h.description;
-  el.querySelector('.dl').textContent = fmt(h.downloads) + ' downloads';
+  el.querySelector('.dl').textContent = fmt(h.downloads);
+  el.querySelector('.dl').title = h.downloads.toLocaleString() + ' downloads';
   const btn = el.querySelector('button');
   const paint = () => {
     const on = B.installed.has(h.id);
@@ -246,7 +277,7 @@ function itemEl(h) {
       toast(cleanErr(e));
     }
     btn.disabled = false;
-    installedCount = B.installed.size; renderSummary();
+    refreshInstalled();
     paint();
   };
   return el;
@@ -269,7 +300,7 @@ async function loadMore() {
   for (let i = 0; i < (B.offset ? 3 : 8); i++) {
     const sk = document.createElement('div');
     sk.className = 'item skeleton';
-    sk.innerHTML = '<div class="noicon"></div><div class="info"><div class="bar-s w1"></div><div class="bar-s w2"></div></div>';
+    sk.innerHTML = '<div class="slot"><div class="noicon"></div></div><div class="info"><div class="bar-s w1"></div><div class="bar-s w2"></div></div>';
     skels.push(sk); box0.appendChild(sk);
   }
   try {
@@ -385,7 +416,7 @@ $('#accent-reset').onclick = () => setAccent('#ffd83d');
   settings = await L.settings.get();
   applyAccent(settings.accent);
   renderSettings();
-  installedCount = (await L.modrinth.installed()).length;
+  await refreshInstalled();
   L.update.info().then(i => { $('#app-version').textContent = 'v' + i.version; showUpdate(i.status); });
   account = await L.account.get();
   renderAccount();

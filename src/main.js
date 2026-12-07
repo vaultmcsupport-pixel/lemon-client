@@ -123,6 +123,7 @@ ipcMain.on('update:install', () => updater.install());
 // ---- Modrinth browser ----
 ipcMain.handle('modrinth:search', (_e, opts) => modrinth.search(opts || {}));
 ipcMain.handle('modrinth:installed', () => modrinth.installedIds(gameDir()));
+ipcMain.handle('modrinth:installedList', () => modrinth.installedList(gameDir()));
 ipcMain.handle('modrinth:install', (_e, { projectId, type, gameVersion }) =>
   modrinth.install({
     projectId, type, gameVersion, loader: 'fabric', gameDir: gameDir(),

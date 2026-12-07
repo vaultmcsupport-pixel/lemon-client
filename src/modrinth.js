@@ -108,7 +108,9 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
 
   onStatus(`Downloading ${file.filename}`);
   const name = await downloadFile(file, path.join(gameDir, folder));
-  idx[projectId] = { file: name, folder, versionId: version.id, gameVersion, loader: type === 'mod' ? loader : null };
+  let meta = {};
+  try { const p = await get(`${API}/project/${encodeURIComponent(projectId)}`); meta = { title: p.title, icon: p.icon_url || null }; } catch {}
+  idx[projectId] = { file: name, folder, type, ...meta, versionId: version.id, gameVersion, loader: type === 'mod' ? loader : null };
   writeIndex(gameDir, idx);
   installed.push(projectId);
 
@@ -126,6 +128,14 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
   return installed;
 }
 
+// Installed items with display info, newest first.
+function installedList(gameDir) {
+  const idx = readIndex(gameDir);
+  return installedIds(gameDir).reverse().map(id => ({
+    id, title: idx[id].title || idx[id].file, icon: idx[id].icon || null, type: idx[id].type || 'mod',
+  }));
+}
+
 function uninstall(projectId, gameDir) {
   const idx = readIndex(gameDir);
   const e = idx[projectId];
@@ -137,4 +147,4 @@ function uninstall(projectId, gameDir) {
   return true;
 }
 
-module.exports = { search, install, uninstall, installedIds };
+module.exports = { search, install, uninstall, installedIds, installedList };
