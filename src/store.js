@@ -7,6 +7,7 @@ const DEFAULTS = {
   version: null,          // last selected version id
   loader: 'vanilla',      // 'vanilla' | 'fabric'
   accent: '#ffd83d',      // theme accent colour
+  themeBg: '#141415',     // theme background (all other colours derive from it)
   showSnapshots: false,
   maxRamMB: 4096,
   minRamMB: 1024,

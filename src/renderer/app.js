@@ -374,47 +374,100 @@ L.onUpdate(showUpdate);
 $('#update-restart').onclick = () => L.update.install();
 $('#check-updates').onclick = () => L.update.check();
 
-// ---- theme ----
-const PRESETS = [
-  ['Lemon', '#ffd83d'], ['Lime', '#9ee34a'], ['Orange', '#ff9a3c'], ['Red', '#ff5a4e'],
-  ['Pink', '#ff6fae'], ['Sky', '#4cc2ff'], ['Mint', '#3fe0b0'], ['White', '#f2f2f2'],
+// ---- themes (whole-app palette) ----
+// Each theme is a background and an accent. Every other colour (surfaces,
+// hairlines, three text roles, text on the accent) is derived from those two,
+// so custom themes stay readable.
+const THEMES = [
+  { id: 'graphite', name: 'Graphite', bg: '#141415', accent: '#ffd83d' },
+  { id: 'ink', name: 'Ink', bg: '#0b0d14', accent: '#4cc2ff' },
+  { id: 'ember', name: 'Ember', bg: '#161412', accent: '#ff9a3c' },
+  { id: 'moss', name: 'Moss', bg: '#111412', accent: '#9ee34a' },
+  { id: 'redstone', name: 'Redstone', bg: '#151213', accent: '#ff5a4e' },
+  { id: 'oled', name: 'OLED', bg: '#000000', accent: '#f2f2f2' },
+  { id: 'daylight', name: 'Daylight', bg: '#f6f6f4', accent: '#e8a600' },
+  { id: 'paper', name: 'Paper', bg: '#f7f3ea', accent: '#2f6fdb' },
 ];
+const DEFAULT_THEME = THEMES[0];
+const isHex = h => /^#[0-9a-f]{6}$/i.test(h || '');
 const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const toHex = rgb => '#' + rgb.map(c => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('');
+const mix = (h1, h2, t) => { const x = hexToRgb(h1), y = hexToRgb(h2); return toHex(x.map((c, i) => c + (y[i] - c) * t)); };
 const lum = h => {
   const [r, g, b] = hexToRgb(h).map(c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const shade = (h, f) => '#' + hexToRgb(h).map(c => Math.max(0, Math.min(255, Math.round(c * f))).toString(16).padStart(2, '0')).join('');
-function applyAccent(hex) {
-  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) hex = '#ffd83d';
-  hex = hex.toLowerCase();
-  const root = document.documentElement.style;
-  root.setProperty('--accent', hex);
-  root.setProperty('--accent-hover', shade(hex, 0.88));
-  // Black or white text on the accent, whichever has more contrast.
-  const L1 = lum(hex);
-  root.setProperty('--on-accent', (L1 + 0.05) / 0.05 >= 1.05 / (L1 + 0.05) ? '#17160f' : '#ffffff');
-  $('#accent-custom').value = hex;
-  $('#accent-hex').textContent = hex;
-  document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hex === hex)));
+const contrast = (h1, h2) => { const a = lum(h1), b = lum(h2); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+
+function palette(bg, accent) {
+  const dark = lum(bg) < 0.4;
+  const text = dark ? mix('#ededed', bg, 0.02) : mix('#171717', bg, 0.02);
+  const toward = dark ? '#ffffff' : '#000000';
+  const p = {
+    '--bg': bg,
+    '--deep': dark ? mix(bg, '#000000', 0.3) : mix(bg, '#000000', 0.035),
+    '--card': dark ? mix(bg, toward, 0.025) : mix(bg, '#ffffff', 0.7),
+    '--raised': mix(bg, toward, dark ? 0.07 : 0.06),
+    '--text': text,
+    '--text-2': mix(text, bg, dark ? 0.3 : 0.32),
+    '--muted': mix(text, bg, dark ? 0.42 : 0.45),
+    '--line': `rgba(${hexToRgb(text).join(',')}, .08)`,
+    '--line-2': `rgba(${hexToRgb(text).join(',')}, .14)`,
+    '--pos': dark ? '#4cc38a' : '#16a34a',
+    '--neg': dark ? '#e5484d' : '#dc2626',
+    '--accent': accent,
+    '--accent-hover': mix(accent, dark ? '#000000' : '#000000', 0.12),
+    '--on-accent': contrast(accent, '#111111') >= contrast(accent, '#ffffff') ? '#111111' : '#ffffff',
+  };
+  return { p, dark };
 }
-for (const [name, hex] of PRESETS) {
-  const b = document.createElement('button');
-  b.className = 'swatch'; b.dataset.hex = hex; b.setAttribute('aria-pressed', 'false');
-  b.innerHTML = '<i></i>'; b.querySelector('i').style.background = hex;
-  b.append(name);
-  b.onclick = () => setAccent(hex);
-  $('#swatches').appendChild(b);
+
+function applyTheme(bg, accent) {
+  if (!isHex(bg)) bg = DEFAULT_THEME.bg;
+  if (!isHex(accent)) accent = DEFAULT_THEME.accent;
+  bg = bg.toLowerCase(); accent = accent.toLowerCase();
+  const { p, dark } = palette(bg, accent);
+  const root = document.documentElement;
+  for (const [k, v] of Object.entries(p)) root.style.setProperty(k, v);
+  root.style.colorScheme = dark ? 'dark' : 'light';
+  root.dataset.scheme = dark ? 'dark' : 'light';
+  $('#theme-bg').value = bg; $('#theme-bg-hex').textContent = bg;
+  $('#theme-accent').value = accent; $('#theme-accent-hex').textContent = accent;
+  document.querySelectorAll('.theme-card').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.bg === bg && c.dataset.accent === accent)));
 }
-async function setAccent(hex) { applyAccent(hex); settings = await L.settings.set({ accent: hex.toLowerCase() }); }
-$('#accent-custom').oninput = () => applyAccent($('#accent-custom').value);
-$('#accent-custom').onchange = () => setAccent($('#accent-custom').value);
-$('#accent-reset').onclick = () => setAccent('#ffd83d');
+async function saveTheme(bg, accent) {
+  applyTheme(bg, accent);
+  settings = await L.settings.set({ themeBg: bg.toLowerCase(), accent: accent.toLowerCase() });
+}
+
+// Preset cards show a small preview of the real app in that theme.
+for (const t of THEMES) {
+  const { p } = palette(t.bg, t.accent);
+  const c = document.createElement('button');
+  c.className = 'theme-card'; c.dataset.bg = t.bg; c.dataset.accent = t.accent;
+  c.innerHTML = '<div class="tp"><div class="tp-side"><i></i><i></i><i></i></div><div class="tp-main"><div class="tp-panel"><i class="slot-s"></i><i class="line-s"></i></div><div class="tp-bar"><i class="line-s"></i><b></b></div></div></div><span></span>';
+  const set = (sel, prop, v) => c.querySelectorAll(sel).forEach(e => { e.style[prop] = v; });
+  set('.tp', 'background', p['--bg']);
+  set('.tp-side', 'background', p['--deep']);
+  set('.tp-side i', 'background', p['--raised']);
+  set('.tp-panel, .tp-bar', 'background', p['--card']);
+  set('.tp-panel, .tp-bar', 'borderColor', p['--line-2']);
+  set('.slot-s', 'background', p['--deep']);
+  set('.line-s', 'background', p['--muted']);
+  set('.tp-bar b', 'background', t.accent);
+  c.querySelector('span').textContent = t.name;
+  c.onclick = () => saveTheme(t.bg, t.accent);
+  $('#theme-grid').appendChild(c);
+}
+$('#theme-bg').oninput = () => applyTheme($('#theme-bg').value, $('#theme-accent').value);
+$('#theme-accent').oninput = () => applyTheme($('#theme-bg').value, $('#theme-accent').value);
+$('#theme-bg').onchange = $('#theme-accent').onchange = () => saveTheme($('#theme-bg').value, $('#theme-accent').value);
+$('#theme-reset').onclick = () => saveTheme(DEFAULT_THEME.bg, DEFAULT_THEME.accent);
 
 // ---- boot ----
 (async () => {
   settings = await L.settings.get();
-  applyAccent(settings.accent);
+  applyTheme(settings.themeBg, settings.accent);
   renderSettings();
   await refreshInstalled();
   L.update.info().then(i => { $('#app-version').textContent = 'v' + i.version; showUpdate(i.status); });

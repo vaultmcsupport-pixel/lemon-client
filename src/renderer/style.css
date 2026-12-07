@@ -82,7 +82,7 @@ main { flex: 1; min-width: 0; position: relative; overflow-y: auto; }
 .btn:hover { background: var(--accent-hover); }
 .btn:active, .btn-2:active { transform: scale(.98); }
 .btn-2, .ghost { height: 32px; padding: 0 12px; background: var(--raised); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-ctl); font-weight: 500; }
-.btn-2:hover, .ghost:hover { border-color: rgba(237, 237, 237, .28); }
+.btn-2:hover, .ghost:hover { border-color: var(--muted); }
 .btn:disabled, .btn-2:disabled { opacity: .5; cursor: default; transform: none; }
 .ghost { background: transparent; color: var(--text-2); }
 .ghost:hover { color: var(--text); }
@@ -117,7 +117,7 @@ h1 { font-size: 32px; line-height: 1.15; font-weight: 500; }
 .field { display: flex; flex-direction: column; gap: 8px; min-width: 180px; }
 .field > label:not(.check) { font-size: 12px; line-height: 16px; color: var(--muted); }
 select, input[type=text] { height: 36px; background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 0 12px; outline: none; }
-select:focus, input[type=text]:focus { border-color: rgba(237, 237, 237, .32); }
+select:focus, input[type=text]:focus { border-color: var(--muted); }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer; }
 .check input { accent-color: var(--accent); }
 
@@ -150,7 +150,7 @@ h2 { font-size: 28px; line-height: 1.15; font-weight: 500; margin-bottom: 8px; }
 .swatch { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 8px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); color: var(--text-2); font-size: 13px; }
 .swatch i { width: 16px; height: 16px; border-radius: var(--r-slot); display: block; }
 .swatch:hover { color: var(--text); }
-.swatch[aria-pressed="true"] { color: var(--text); background: var(--raised); border-color: rgba(237, 237, 237, .32); }
+.swatch[aria-pressed="true"] { color: var(--text); background: var(--raised); border-color: var(--muted); }
 input[type=color] { width: 44px; height: 32px; padding: 4px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--raised); cursor: pointer; }
 code { color: var(--muted); font: 12px Consolas, "Cascadia Mono", monospace; }
 
@@ -194,3 +194,25 @@ code { color: var(--muted); font: 12px Consolas, "Cascadia Mono", monospace; }
 .toast.ok { border-left-color: var(--pos); }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* themes */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.theme-card { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 12px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); color: var(--text-2); font-weight: 500; }
+.theme-card:hover { border-color: var(--line-2); color: var(--text); }
+.theme-card[aria-pressed="true"] { border-color: var(--text); color: var(--text); }
+.theme-card > span { padding: 0 4px; }
+.tp { height: 104px; display: flex; border-radius: var(--r-slot); overflow: hidden; }
+.tp-side { width: 28%; padding: 8px 6px; display: flex; flex-direction: column; gap: 4px; }
+.tp-side i { height: 6px; border-radius: 2px; display: block; }
+.tp-side i + i { opacity: .5; }
+.tp-main { flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.tp-panel { flex: 1; border: 1px solid; border-radius: 4px; padding: 6px; display: flex; align-items: flex-end; gap: 6px; }
+.tp-bar { height: 22px; border: 1px solid; border-radius: 4px; padding: 0 4px 0 6px; display: flex; align-items: center; justify-content: space-between; }
+.tp i { display: block; }
+.slot-s { width: 14px; height: 14px; border-radius: 2px; }
+.line-s { width: 40%; height: 4px; border-radius: 2px; opacity: .7; }
+.tp-bar b { width: 22px; height: 12px; border-radius: 3px; display: block; }
+.lbl { width: 88px; color: var(--text-2); }
+/* light schemes: slots read as recessed wells, not black holes */
+[data-scheme="light"] .slot { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12), inset 1px 1px 0 1px rgba(0, 0, 0, .06); }
+[data-scheme="light"] .win-buttons .close:hover { color: #fff; }

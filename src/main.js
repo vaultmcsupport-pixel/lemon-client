@@ -30,7 +30,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 560,
     frame: false,
-    backgroundColor: '#14130f',
+    backgroundColor: store.get('themeBg') || '#141415',
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

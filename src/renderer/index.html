@@ -29,6 +29,9 @@
       <button class="nav" data-page="browse">
         <svg class="ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></svg>Browse
       </button>
+      <button class="nav" data-page="themes">
+        <svg class="ico" viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 0 0 12c1 0 1.3-.8.9-1.6-.5-.9.1-1.9 1.1-1.9H12a2 2 0 0 0 2-2A6 6 0 0 0 8 2z" /><circle cx="5" cy="7" r=".9" /><circle cx="8" cy="5" r=".9" /><circle cx="11" cy="7" r=".9" /></svg>Themes
+      </button>
       <button class="nav" data-page="settings">
         <svg class="ico" viewBox="0 0 16 16"><path d="M2 4h7M12 4h2M2 12h2M7 12h7" /><circle cx="10.5" cy="4" r="1.5" /><circle cx="5.5" cy="12" r="1.5" /></svg>Settings
       </button>
@@ -104,21 +107,30 @@
         <div class="b-more" id="b-more"></div>
       </section>
 
+      <!-- THEMES -->
+      <section class="page" id="page-themes">
+        <h2>Themes</h2>
+        <div class="theme-grid" id="theme-grid"></div>
+        <div class="card">
+          <h3>Custom</h3>
+          <p class="hint">Pick a background and an accent, every other colour is worked out from them</p>
+          <div class="row">
+            <label for="theme-bg" class="lbl">Background</label>
+            <input type="color" id="theme-bg" />
+            <code id="theme-bg-hex"></code>
+          </div>
+          <div class="row">
+            <label for="theme-accent" class="lbl">Accent</label>
+            <input type="color" id="theme-accent" />
+            <code id="theme-accent-hex"></code>
+          </div>
+          <div class="row"><button class="ghost" id="theme-reset">Reset to Graphite</button></div>
+        </div>
+      </section>
+
       <!-- SETTINGS -->
       <section class="page" id="page-settings">
         <h2>Settings</h2>
-
-        <div class="card">
-          <h3>Theme</h3>
-          <p class="hint">Accent colour for buttons and highlights.</p>
-          <div class="swatches" id="swatches"></div>
-          <div class="row">
-            <label for="accent-custom">Custom</label>
-            <input type="color" id="accent-custom" />
-            <code id="accent-hex"></code>
-            <button class="ghost" id="accent-reset">Reset to lemon</button>
-          </div>
-        </div>
 
         <div class="card">
           <h3>Memory</h3>
