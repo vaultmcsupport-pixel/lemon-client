@@ -1,0 +1,140 @@
+// Modrinth API client: search every project, install the right file plus required dependencies.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const API = 'https://api.modrinth.com/v2';
+const UA = 'lemon-client (minecraft launcher)';
+
+// Folder each project type is installed into, relative to the game directory.
+const FOLDERS = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' };
+
+async function get(url) {
+  const res = await fetch(url, { headers: { 'User-Agent': UA } });
+  if (res.status === 429) {
+    const wait = Number(res.headers.get('x-ratelimit-reset') || 5);
+    await new Promise(r => setTimeout(r, Math.min(wait, 30) * 1000));
+    return get(url);
+  }
+  if (!res.ok) throw new Error(`Modrinth returned ${res.status}`);
+  return res.json();
+}
+
+// One page of search results. Modrinth allows any offset, so paging reaches every project.
+async function search({ type = 'mod', query = '', sort = 'relevance', gameVersion, loader, offset = 0, limit = 50 }) {
+  const facets = [[`project_type:${type}`]];
+  if (gameVersion) facets.push([`versions:${gameVersion}`]);
+  if (type === 'mod' && loader) facets.push([`categories:${loader}`]);
+  const q = new URLSearchParams({
+    query,
+    index: sort,
+    offset: String(offset),
+    limit: String(Math.min(100, limit)),
+    facets: JSON.stringify(facets),
+  });
+  const r = await get(`${API}/search?${q}`);
+  return {
+    total: r.total_hits,
+    offset: r.offset,
+    hits: r.hits.map(h => ({
+      id: h.project_id,
+      slug: h.slug,
+      title: h.title,
+      author: h.author,
+      description: h.description,
+      icon: h.icon_url,
+      downloads: h.downloads,
+      type: h.project_type,
+    })),
+  };
+}
+
+// ---- install index (what we installed, so the UI can show "Installed") ----
+const indexFile = gameDir => path.join(gameDir, 'lemon-modrinth.json');
+function readIndex(gameDir) {
+  try { return JSON.parse(fs.readFileSync(indexFile(gameDir), 'utf8')); } catch { return {}; }
+}
+function writeIndex(gameDir, idx) {
+  fs.mkdirSync(gameDir, { recursive: true });
+  fs.writeFileSync(indexFile(gameDir), JSON.stringify(idx, null, 2));
+}
+function installedIds(gameDir) {
+  const idx = readIndex(gameDir);
+  return Object.keys(idx).filter(id => fs.existsSync(path.join(gameDir, idx[id].folder, idx[id].file)));
+}
+
+// Newest version of a project that fits the game version (and loader, for mods).
+async function pickVersion(projectId, type, gameVersion, loader) {
+  const q = new URLSearchParams();
+  if (gameVersion) q.set('game_versions', JSON.stringify([gameVersion]));
+  if (type === 'mod' && loader) q.set('loaders', JSON.stringify([loader]));
+  const versions = await get(`${API}/project/${encodeURIComponent(projectId)}/version?${q}`);
+  return versions.find(v => v.version_type === 'release') || versions[0] || null;
+}
+
+async function downloadFile(file, destDir) {
+  // Never trust the remote filename as a path: strip any directories ("../" etc).
+  const name = path.basename(file.filename).replace(/[<>:"|?*\x00-\x1f]/g, '_');
+  if (!name || name === '.' || name === '..') throw new Error('Bad file name from Modrinth');
+  const res = await fetch(file.url, { headers: { 'User-Agent': UA } });
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const sha1 = crypto.createHash('sha1').update(buf).digest('hex');
+  if (file.hashes?.sha1 && sha1 !== file.hashes.sha1) throw new Error(`Checksum mismatch for ${name}`);
+  fs.mkdirSync(destDir, { recursive: true });
+  fs.writeFileSync(path.join(destDir, name), buf);
+  return name;
+}
+
+// Install a project and, for mods, every required dependency.
+async function install({ projectId, type, gameVersion, loader, gameDir, onStatus = () => {} }, seen = new Set()) {
+  if (seen.has(projectId)) return [];
+  seen.add(projectId);
+  const idx = readIndex(gameDir);
+  const folder = FOLDERS[type] || 'mods';
+
+  const version = await pickVersion(projectId, type, gameVersion, loader);
+  if (!version) {
+    throw new Error(`No version for ${gameVersion || 'this version'}${type === 'mod' && loader ? ` on ${loader}` : ''}`);
+  }
+  const file = version.files.find(f => f.primary) || version.files[0];
+  const installed = [];
+
+  // Replace an older file of the same project.
+  const old = idx[projectId];
+  if (old && old.file !== path.basename(file.filename)) {
+    try { fs.unlinkSync(path.join(gameDir, old.folder, old.file)); } catch {}
+  }
+
+  onStatus(`Downloading ${file.filename}`);
+  const name = await downloadFile(file, path.join(gameDir, folder));
+  idx[projectId] = { file: name, folder, versionId: version.id, gameVersion, loader: type === 'mod' ? loader : null };
+  writeIndex(gameDir, idx);
+  installed.push(projectId);
+
+  if (type === 'mod') {
+    for (const dep of version.dependencies || []) {
+      if (dep.dependency_type !== 'required' || !dep.project_id) continue;
+      if (installedIds(gameDir).includes(dep.project_id)) continue;
+      try {
+        installed.push(...await install({ projectId: dep.project_id, type: 'mod', gameVersion, loader, gameDir, onStatus }, seen));
+      } catch (e) {
+        onStatus(`Dependency ${dep.project_id} skipped: ${e.message}`);
+      }
+    }
+  }
+  return installed;
+}
+
+function uninstall(projectId, gameDir) {
+  const idx = readIndex(gameDir);
+  const e = idx[projectId];
+  if (e) {
+    try { fs.unlinkSync(path.join(gameDir, e.folder, e.file)); } catch {}
+    delete idx[projectId];
+    writeIndex(gameDir, idx);
+  }
+  return true;
+}
+
+module.exports = { search, install, uninstall, installedIds };

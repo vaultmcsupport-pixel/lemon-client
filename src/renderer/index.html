@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://mc-heads.net https://cdn.modrinth.com data:; style-src 'self'" />
+  <title>Lemon Client</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="titlebar">
+    <div class="brand"><img src="../../assets/icon.png" alt="" /><span>Lemon Client</span></div>
+    <div class="win-buttons">
+      <button id="btn-min" title="Minimize" aria-label="Minimize window"><svg viewBox="0 0 10 10"><path d="M1 5h8" /></svg></button>
+      <button id="btn-max" title="Maximize" aria-label="Maximize window"><svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" /></svg></button>
+      <button id="btn-close" class="close" title="Close" aria-label="Close Lemon Client"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" /></svg></button>
+    </div>
+  </header>
+
+  <div class="update-banner" id="update-banner" role="status" hidden>
+    <span id="update-text"></span>
+    <button id="update-restart" class="btn">Restart and update</button>
+  </div>
+
+  <div class="layout">
+    <nav class="sidebar" aria-label="Main">
+      <button class="nav active" data-page="home">
+        <svg class="ico" viewBox="0 0 16 16"><path d="M2 7.5 8 2.5l6 5V14H10V10H6v4H2z" /></svg>Play
+      </button>
+      <button class="nav" data-page="browse">
+        <svg class="ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></svg>Browse
+      </button>
+      <button class="nav" data-page="settings">
+        <svg class="ico" viewBox="0 0 16 16"><path d="M2 4h7M12 4h2M2 12h2M7 12h7" /><circle cx="10.5" cy="4" r="1.5" /><circle cx="5.5" cy="12" r="1.5" /></svg>Settings
+      </button>
+      <div class="spacer"></div>
+      <div class="account" id="account"></div>
+    </nav>
+
+    <main>
+      <!-- PLAY -->
+      <section class="page active" id="page-home">
+        <div class="summary">
+          <img src="../../assets/icon.png" alt="" class="summary-icon" />
+          <div>
+            <h1 id="summary-title">Minecraft</h1>
+            <p class="sub" id="summary-sub">Game files and Java are downloaded automatically the first time you play a version.</p>
+          </div>
+        </div>
+
+        <div class="launch-bar">
+          <div class="field">
+            <label for="version">Version</label>
+            <select id="version"></select>
+            <label class="check"><input type="checkbox" id="snapshots" /> Show snapshots</label>
+          </div>
+          <div class="field">
+            <label for="loader">Loader</label>
+            <select id="loader">
+              <option value="vanilla">Vanilla</option>
+              <option value="fabric">Fabric (needed for mods and shaders)</option>
+            </select>
+          </div>
+          <div class="progress-wrap" aria-live="polite">
+            <div class="progress-text"><span id="status-text">Ready</span><span id="progress-pct"></span></div>
+            <div class="progress" role="progressbar" aria-label="Launch progress"><div class="bar" id="bar"></div></div>
+          </div>
+          <button id="play" class="btn play">Play</button>
+        </div>
+
+        <details class="log">
+          <summary>Game log</summary>
+          <pre id="log"></pre>
+        </details>
+      </section>
+
+      <!-- BROWSE -->
+      <section class="page" id="page-browse">
+        <div class="browse-head">
+          <div class="tabs" id="browse-tabs" role="tablist">
+            <button class="tab active" role="tab" data-type="mod">Mods</button>
+            <button class="tab" role="tab" data-type="resourcepack">Resource packs</button>
+            <button class="tab" role="tab" data-type="shader">Shaders</button>
+          </div>
+          <div class="browse-filters">
+            <input type="text" id="b-query" placeholder="Search Modrinth" aria-label="Search Modrinth" />
+            <select id="b-sort" aria-label="Sort by">
+              <option value="relevance">Relevance</option>
+              <option value="downloads">Downloads</option>
+              <option value="follows">Follows</option>
+              <option value="newest">Newest</option>
+              <option value="updated">Recently updated</option>
+            </select>
+            <select id="b-version" aria-label="Minecraft version"></select>
+          </div>
+          <div class="b-meta"><span id="b-count"></span><span id="b-hint"></span></div>
+        </div>
+        <div class="results" id="b-results"></div>
+        <div class="b-more" id="b-more"></div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="page" id="page-settings">
+        <h2>Settings</h2>
+
+        <div class="card">
+          <h3>Theme</h3>
+          <p class="hint">Accent colour for buttons and highlights.</p>
+          <div class="swatches" id="swatches"></div>
+          <div class="row">
+            <label for="accent-custom">Custom</label>
+            <input type="color" id="accent-custom" />
+            <code id="accent-hex"></code>
+            <button class="ghost" id="accent-reset">Reset to lemon</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Memory</h3>
+          <div class="row">
+            <label for="ram">Max RAM</label>
+            <input type="range" id="ram" min="1024" max="16384" step="512" />
+            <span id="ram-label" class="value"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Game folder</h3>
+          <div class="row">
+            <input type="text" id="gamedir" readonly aria-label="Game folder" />
+            <button class="ghost" id="pick-dir">Change</button>
+            <button class="ghost" id="reset-dir">Reset</button>
+            <button class="ghost" id="open-dir">Open</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Java</h3>
+          <div class="row">
+            <input type="text" id="java" aria-label="Java path" placeholder="Automatic: downloads the right Java for each version (recommended)" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Launcher</h3>
+          <label class="check"><input type="checkbox" id="close-on-launch" /> Hide launcher while playing</label>
+        </div>
+
+        <div class="card">
+          <h3>Updates</h3>
+          <div class="row">
+            <span id="app-version" class="value"></span>
+            <span id="update-line" class="hint grow"></span>
+            <button class="ghost" id="check-updates">Check now</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="alert"></div>
+  <script src="app.js"></script>
+</body>
+</html>
