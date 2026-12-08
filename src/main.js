@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -77,6 +77,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   store = new Store(userData());
+  pack.setLimit(store.get('downloads'));
   instances = new Instances(path.join(userData(), 'instances'));
   try { migrate(); } catch (e) { console.error('migrate', e); }
   createWindow();
@@ -105,7 +106,47 @@ ipcMain.handle('settings:get', () => ({ ...publicSettings(), defaultGameDir: pat
 ipcMain.handle('settings:set', (_e, patch) => {
   const { account, ...rest } = patch || {};
   store.set(rest);
+  pack.setLimit(store.get('downloads'));
   return publicSettings();
+});
+const launchAction = () => store.get('launchAction') || (store.get('closeOnLaunch') ? 'hide' : 'keep');
+ipcMain.handle('app:openFolder', () => shell.openPath(userData()));
+ipcMain.handle('app:openLog', () => {
+  const inst = instances.get(store.get('instance')) || instances.list()[0];
+  const log = inst && path.join(instDir(inst), 'logs', 'latest.log');
+  if (!log || !fs.existsSync(log)) return false;
+  shell.openPath(log);
+  return true;
+});
+// Version folders no instance uses. Only in Lemon's own game folder: a folder the user
+// picked may be their normal .minecraft, which other launchers still need.
+function unusedVersions() {
+  if (store.get('gameDir')) return [];
+  const dir = path.join(gameDir(), 'versions');
+  const used = instances.list().map(i => i.version);
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return []; }
+  return names.filter(n => !used.some(v => n === v || n.endsWith('-' + v))).map(n => path.join(dir, n));
+}
+function sizeOf(p) {
+  let total = 0;
+  try {
+    const st = fs.statSync(p);
+    if (!st.isDirectory()) return st.size;
+    for (const e of fs.readdirSync(p)) total += sizeOf(path.join(p, e));
+  } catch {}
+  return total;
+}
+ipcMain.handle('app:cleanInfo', async () => {
+  const cache = await session.defaultSession.getCacheSize();
+  const versions = unusedVersions();
+  return { bytes: cache + versions.reduce((a, v) => a + sizeOf(v), 0), versions: versions.map(v => path.basename(v)), custom: !!store.get('gameDir') };
+});
+ipcMain.handle('app:clean', async () => {
+  if (gameRunning) throw new Error('Close Minecraft first.');
+  for (const v of unusedVersions()) fs.rmSync(v, { recursive: true, force: true });
+  await session.defaultSession.clearCache();
+  return true;
 });
 ipcMain.handle('settings:pickDir', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
@@ -306,16 +347,19 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     launcher.on('close', code => {
       gameRunning = false;
       send('launch:status', { stage: 'closed', text: `Game closed (code ${code})` });
-      if (store.get('closeOnLaunch') && win && !win.isVisible()) app.quit();
+      if (launchAction() === 'hide' && win && !win.isVisible()) app.quit();
+      else if (store.get('refocusOnClose') && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
     });
 
     const hookEnv = { ...process.env, INST_NAME: inst.name, INST_ID: inst.id, INST_DIR: dir };
-    if (S.hooks && S.hooks.pre.trim()) {
+    // Each group falls back to the app-wide defaults when the instance has none of its own.
+    const H = S.hooks || store.get('hooks') || { pre: '', post: '' };
+    if ((H.pre || '').trim()) {
       send('launch:status', { stage: 'hook', text: 'Running pre-launch command…' });
-      const code = await runHook(S.hooks.pre, dir, hookEnv);
+      const code = await runHook(H.pre, dir, hookEnv);
       if (code !== 0) throw new Error(`Pre-launch command failed (exit code ${code}). The game was not started.`);
     }
-    if (S.hooks && S.hooks.post.trim()) launcher.once('close', () => runHook(S.hooks.post, dir, hookEnv).catch(() => {}));
+    if ((H.post || '').trim()) launcher.once('close', () => runHook(H.post, dir, hookEnv).catch(() => {}));
 
     const maxMB = (S.java && S.java.memoryMB) || store.get('maxRamMB');
     const opts = {
@@ -324,14 +368,15 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
       javaPath,
       version: { number: versionId, type: entry?.type || 'release', ...(custom ? { custom } : {}) },
       memory: { max: `${maxMB}M`, min: `${Math.min(store.get('minRamMB'), maxMB)}M` },
-      overrides: { detached: false, gameDirectory: dir },
+      overrides: { detached: false, gameDirectory: dir, maxSockets: store.get('downloads') || 6 },
     };
-    const jvmArgs = S.java ? splitArgs(S.java.args) : [];
+    const jvmArgs = splitArgs(S.java ? S.java.args : store.get('jvmArgs'));
     if (jvmArgs.length) opts.customArgs = jvmArgs;
-    if (S.window) opts.window = S.window.fullscreen ? { fullscreen: true } : { width: S.window.width, height: S.window.height };
+    const W = S.window || store.get('window');
+    if (W) opts.window = W.fullscreen ? { fullscreen: true } : { width: W.width, height: W.height };
 
     // The game inherits environment variables from this process when it is spawned.
-    const env = S.java ? parseEnv(S.java.env) : {};
+    const env = parseEnv(S.java ? S.java.env : store.get('envVars'));
     const saved = {};
     for (const [k, v] of Object.entries(env)) { saved[k] = process.env[k]; process.env[k] = v; }
     send('launch:status', { stage: 'download', text: 'Preparing game files…' });
@@ -343,7 +388,8 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     send('launch:status', { stage: 'started', text: 'Starting Minecraft…' });
     store.set({ instance: inst.id });
     instances.update(inst.id, { lastPlayed: Date.now() });
-    if (store.get('closeOnLaunch')) win.hide();
+    if (launchAction() === 'hide') win.hide();
+    else if (launchAction() === 'minimize') win.minimize();
     return true;
   } catch (err) {
     gameRunning = false;

@@ -14,7 +14,14 @@ const DEFAULTS = {
   maxRamMB: 4096,
   minRamMB: 1024,
   gameDir: null,          // null -> default inside userData
-  closeOnLaunch: false,
+  closeOnLaunch: false,   // legacy: launchAction 'hide'
+  launchAction: null,     // 'keep' | 'minimize' | 'hide'; null -> from closeOnLaunch
+  refocusOnClose: true,   // bring the launcher back when the game closes
+  jvmArgs: '',            // default extra Java arguments for every instance
+  envVars: '',            // default environment variables, KEY=value per line
+  window: null,           // default game window: null -> Minecraft decides
+  hooks: { pre: '', post: '' },
+  downloads: 6,           // files downloaded at the same time
   javaPath: '',           // empty -> auto (downloads a bundled Java)
 };
 

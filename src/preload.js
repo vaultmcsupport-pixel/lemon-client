@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('lemon', {
     pickDir: () => ipcRenderer.invoke('settings:pickDir'),
   },
   openGameFolder: () => ipcRenderer.invoke('folder:open'),
+  appFolder: () => ipcRenderer.invoke('app:openFolder'),
+  openLog: () => ipcRenderer.invoke('app:openLog'),
+  cleanInfo: () => ipcRenderer.invoke('app:cleanInfo'),
+  clean: () => ipcRenderer.invoke('app:clean'),
   versions: () => ipcRenderer.invoke('versions:list'),
   account: {
     get: () => ipcRenderer.invoke('account:get'),

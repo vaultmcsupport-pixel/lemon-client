@@ -48,6 +48,9 @@ function wanted(m, inst) {
   });
 }
 
+let LIMIT = 6;
+const setLimit = n => { LIMIT = Math.max(1, Math.min(16, Number(n) || 6)); };
+
 async function pool(items, n, fn) {
   const out = [];
   let i = 0;
@@ -76,7 +79,7 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
   }
 
   onStatus('Checking Lemon mods');
-  const picks = await pool(want, 6, async x => {
+  const picks = await pool(want, LIMIT, async x => {
     try { return { x, v: await modrinth.pickVersion(x.id, 'mod', inst.version, 'fabric', x.pins && x.pins[inst.version]) }; }
     catch { return { x, v: null }; }
   });
@@ -112,7 +115,7 @@ async function pruneDeps(dir, onStatus) {
   let level = Object.keys(idx).filter(id => idx[id].pack !== 'dep');
   while (level.length) {
     const next = [];
-    const lookups = await pool(level.filter(id => !seen.has(id)), 6, async id => {
+    const lookups = await pool(level.filter(id => !seen.has(id)), LIMIT, async id => {
       seen.add(id);
       const e = idx[id];
       if (!e || !e.versionId || e.versionId === 'bundled') return [];
@@ -157,4 +160,4 @@ function writeBranding(dir, version) {
   fs.writeFileSync(path.join(cfg, 'customwindowtitle-client.toml'), `title = 'Lemon Client ${version}'\n`);
 }
 
-module.exports = { manifest, wanted, sync, writeBranding };
+module.exports = { manifest, wanted, sync, writeBranding, setLimit };

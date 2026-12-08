@@ -474,3 +474,12 @@ html:not(.anim) *, html:not(.anim) *::before, html:not(.anim) *::after { transit
 .sp-vars { font-size: 12px; line-height: 20px; color: var(--muted); }
 .sp-vars code { color: var(--text-2); }
 .sp-danger { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+
+/* ---------- app settings ---------- */
+.srow.top { align-items: start; }
+.srow.top > svg { margin-top: 2px; }
+textarea.wide { width: 280px; min-height: 64px; padding: 8px 10px; resize: vertical; background: rgba(var(--deep-rgb), .55); border: 1px solid var(--line-2); border-radius: var(--r-ctl); outline: none; color: var(--text); font-size: 12px; line-height: 16px; }
+textarea.wide:focus, input.num:focus { border-color: var(--accent); }
+input.num { width: 88px; height: 36px; padding: 0 10px; background: rgba(var(--deep-rgb), .55); border: 1px solid var(--line-2); border-radius: var(--r-ctl); outline: none; color: var(--text); }
+input.wide.mono { font-size: 12px; }
+.btn-2:disabled { opacity: .45; cursor: default; }

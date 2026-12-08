@@ -610,7 +610,30 @@ function renderSettings() {
   $('#ram-label').textContent = (settings.maxRamMB / 1024).toFixed(1) + ' GB';
   $('#gamedir').textContent = 'Versions, libraries and assets shared by all instances: ' + (settings.gameDir || settings.defaultGameDir);
   $('#java').value = settings.javaPath || '';
-  $('#close-on-launch').checked = !!settings.closeOnLaunch;
+  $('#jvm-args').value = settings.jvmArgs || '';
+  $('#env-vars').value = settings.envVars || '';
+  const W = settings.window;
+  const mode = !W ? 'auto' : W.fullscreen ? 'full' : 'size';
+  seg($('#win-mode'), mode, v => save({ window: v === 'auto' ? null : v === 'full' ? { fullscreen: true, width: 854, height: 480 } : { fullscreen: false, width: (W && W.width) || 1280, height: (W && W.height) || 720 } }));
+  $('#win-size-row').hidden = mode !== 'size';
+  $('#win-w').value = (W && W.width) || 1280; $('#win-h').value = (W && W.height) || 720;
+  const H = settings.hooks || { pre: '', post: '' };
+  $('#hook-pre').value = H.pre || ''; $('#hook-post').value = H.post || '';
+  const act = settings.launchAction || (settings.closeOnLaunch ? 'hide' : 'keep');
+  seg($('#launch-action'), act, v => save({ launchAction: v, closeOnLaunch: v === 'hide' }));
+  $('#launch-action-p').textContent = { keep: 'Lemon Client stays where it is', minimize: 'Lemon Client goes to the taskbar', hide: 'Lemon Client hides, and closes when the game does' }[act];
+  $('#refocus-row').hidden = act === 'hide';
+  $('#refocus').checked = settings.refocusOnClose !== false;
+  $('#dl').value = settings.downloads || 6; $('#dl-v').textContent = settings.downloads || 6;
+}
+const fmtBytes = n => n < 1048576 ? Math.round(n / 1024) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(0) + ' MB' : (n / 1073741824).toFixed(1) + ' GB';
+async function refreshClean() {
+  try {
+    const c = await L.cleanInfo();
+    const v = c.versions.length ? `${c.versions.length} unused game version${c.versions.length > 1 ? 's' : ''} and the launcher cache` : 'The launcher cache';
+    $('#clean-p').textContent = c.bytes < 1048576 ? 'Nothing worth clearing' : `${v}, ${fmtBytes(c.bytes)}. Downloaded again if you need them`;
+    $('#clean').disabled = c.bytes < 1048576;
+  } catch { $('#clean-p').textContent = 'Could not work out the size'; }
 }
 async function save(patch) { settings = { ...settings, ...(await L.settings.set(patch)) }; renderSettings(); }
 $('#ram').oninput = () => { $('#ram-label').textContent = ($('#ram').value / 1024).toFixed(1) + ' GB'; };
@@ -619,7 +642,23 @@ $('#pick-dir').onclick = async () => { const d = await L.settings.pickDir(); if 
 $('#reset-dir').onclick = () => save({ gameDir: null });
 $('#open-dir').onclick = () => L.openGameFolder();
 $('#java').onchange = () => save({ javaPath: $('#java').value.trim() });
-$('#close-on-launch').onchange = () => save({ closeOnLaunch: $('#close-on-launch').checked });
+$('#jvm-args').onchange = () => save({ jvmArgs: $('#jvm-args').value.trim() });
+$('#env-vars').onchange = () => save({ envVars: $('#env-vars').value });
+const saveSize = () => save({ window: { fullscreen: false, width: Math.max(320, Number($('#win-w').value) || 1280), height: Math.max(240, Number($('#win-h').value) || 720) } });
+$('#win-w').onchange = saveSize; $('#win-h').onchange = saveSize;
+const saveHooks = () => save({ hooks: { pre: $('#hook-pre').value.trim(), post: $('#hook-post').value.trim() } });
+$('#hook-pre').onchange = saveHooks; $('#hook-post').onchange = saveHooks;
+$('#refocus').onchange = () => save({ refocusOnClose: $('#refocus').checked });
+$('#dl').oninput = () => { $('#dl-v').textContent = $('#dl').value; };
+$('#dl').onchange = () => save({ downloads: Number($('#dl').value) });
+$('#open-app').onclick = () => L.appFolder();
+$('#open-log').onclick = async () => { if (!(await L.openLog())) toast('No game log yet. Play once first'); };
+$('#clean').onclick = async () => {
+  $('#clean').disabled = true;
+  try { await L.clean(); toast('Cleared'); } catch (e) { toast(e.message); }
+  refreshClean();
+};
+document.querySelector('[data-page="settings"]').addEventListener('click', refreshClean);
 
 // ---- browse (Modrinth) ----
 const B = { type: 'mod', page: 0, total: 0, gen: 0, installed: new Set(), target: null, started: false };
