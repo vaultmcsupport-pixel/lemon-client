@@ -14,6 +14,8 @@ final class Keystrokes extends HudModule {
 
 	Keystrokes() { super("keystrokes", "Keystrokes", "Movement keys and mouse buttons as you press them", "keyboard", Category.PVP, true, 0.006f, 0.70f); }
 
+	@Override protected boolean defaultBackground() { return true; }
+
 	@Override public int width(MinecraftClient mc, boolean preview) { return K * 3 + G * 2; }
 	@Override public int height(MinecraftClient mc, boolean preview) { return K * 2 + G + 20 + G + 12; }
 

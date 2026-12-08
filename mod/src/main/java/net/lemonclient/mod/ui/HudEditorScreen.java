@@ -50,11 +50,10 @@ public class HudEditorScreen extends Screen {
 	}
 
 	private int[] bounds(HudModule m) {
-		Config.ModuleState s = m.state();
-		float sc = MathHelper.clamp(s.scale, 0.5f, 3f);
+		float sc = Modules.scale(m);
 		int w = Math.round(m.width(client, true) * sc), h = Math.round(m.height(client, true) * sc);
-		int x = Math.round(MathHelper.clamp(m.x(width), 0, Math.max(0, width - w)));
-		int y = Math.round(MathHelper.clamp(m.y(height), 0, Math.max(0, height - h)));
+		float[] p = Modules.position(client, m, width, height, true);
+		int x = Math.round(p[0]), y = Math.round(p[1]);
 		return new int[] { x, y, x + w, y + h };
 	}
 

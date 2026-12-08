@@ -14,6 +14,8 @@ final class TargetHud extends HudModule {
 
 	TargetHud() { super("target", "Target info", "Name and health of the player or mob you look at", "crosshair", Category.PVP, false, 0.55f, 0.55f); }
 
+	@Override protected boolean defaultBackground() { return true; }
+
 	@Override public int width(MinecraftClient mc, boolean preview) { return W; }
 	@Override public int height(MinecraftClient mc, boolean preview) { return H; }
 

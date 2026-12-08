@@ -5,11 +5,11 @@ import net.lemonclient.mod.hud.Cps;
 import net.lemonclient.mod.module.Module.Category;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.BlockPos;
@@ -29,6 +29,9 @@ public final class Modules {
 	public static Module FULLBRIGHT;
 
 	private static long joinedAt = 0;
+	private static final ItemStack FEATHER = new ItemStack(Items.FEATHER), CLOCK = new ItemStack(Items.CLOCK), GRASS = new ItemStack(Items.GRASS_BLOCK),
+		SAPLING = new ItemStack(Items.OAK_SAPLING), TORCH = new ItemStack(Items.TORCH), TOTEM = new ItemStack(Items.TOTEM_OF_UNDYING),
+		ARROW = new ItemStack(Items.ARROW), CARROT = new ItemStack(Items.GOLDEN_CARROT);
 
 	private static <T extends Module> T add(T m) {
 		ALL.add(m);
@@ -43,46 +46,31 @@ public final class Modules {
 	public static void init() {
 		// ---------- HUD ----------
 		add(new Text("fps", "FPS", "Frames per second", "gauge", Category.HUD, true, 0.006f, 0.01f) {
-			@Override protected String text(MinecraftClient mc) { return mc.getCurrentFps() + " FPS"; }
+			@Override protected String text(MinecraftClient mc) { return String.valueOf(mc.getCurrentFps()); }
+			@Override protected String label() { return "FPS"; }
 		});
 		add(new Text("cps", "CPS", "Clicks per second for both mouse buttons", "mouse-pointer-click", Category.PVP, true, 0.006f, 0.05f) {
-			@Override protected String text(MinecraftClient mc) { return Cps.left() + " | " + Cps.right() + " CPS"; }
+			@Override protected String text(MinecraftClient mc) { return Cps.left() + " | " + Cps.right(); }
+			@Override protected String label() { return "CPS"; }
 		});
 		add(new Keystrokes());
-		add(new Text("coords", "Coordinates", "Your block position", "map-pin", Category.HUD, false, 0.006f, 0.09f) {
-			@Override protected String text(MinecraftClient mc) {
-				return mc.player == null ? null : String.format("XYZ %d, %d, %d", mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
-			}
-			@Override protected String sample() { return "XYZ 120, 64, -38"; }
-		});
-		add(new Text("direction", "Direction", "Compass heading and angle", "compass", Category.HUD, false, 0.006f, 0.13f) {
-			@Override protected String text(MinecraftClient mc) {
-				if (mc.player == null) return null;
-				float yaw = MathHelper.wrapDegrees(mc.player.getYaw());
-				float heading = (yaw + 180 + 360) % 360; // 0 = north
-				String[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-				return dirs[Math.round(heading / 45f) % 8] + "  " + Math.round(heading) + "°";
-			}
-			@Override protected String sample() { return "NE  42°"; }
-		});
-		add(new Text("ping", "Ping", "Latency to the server", "wifi", Category.HUD, false, 0.006f, 0.17f) {
-			@Override protected String text(MinecraftClient mc) {
-				if (mc.player == null || mc.getNetworkHandler() == null || mc.isInSingleplayer()) return null;
-				PlayerListEntry e = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
-				return e == null ? null : e.getLatency() + " ms";
-			}
-			@Override protected String sample() { return "42 ms"; }
-		});
+		add(new CoordsHud());
+		add(new CompassHud());
+		add(new PingHud());
 		add(new Text("speed", "Speed", "How fast you move, in blocks per second", "wind", Category.HUD, false, 0.006f, 0.21f) {
 			@Override protected String text(MinecraftClient mc) {
 				if (mc.player == null) return null;
 				Vec3d v = mc.player.getVelocity();
-				return String.format("%.1f b/s", Math.sqrt(v.x * v.x + v.z * v.z) * 20);
+				return String.format("%.1f", Math.sqrt(v.x * v.x + v.z * v.z) * 20);
 			}
+			@Override protected String sample() { return "5.6"; }
+			@Override protected String label() { return "b/s"; }
+			@Override protected ItemStack item(MinecraftClient mc) { return FEATHER; }
 		});
 		add(new Text("clock", "Clock", "Real-world time", "clock", Category.HUD, false, 0.92f, 0.01f) {
 			private final DateTimeFormatter f = DateTimeFormatter.ofPattern("HH:mm");
 			@Override protected String text(MinecraftClient mc) { return LocalTime.now().format(f); }
+			@Override protected ItemStack item(MinecraftClient mc) { return CLOCK; }
 		});
 		add(new Text("playtime", "Session time", "How long you have been in this world or server", "timer", Category.HUD, false, 0.92f, 0.05f) {
 			@Override protected String text(MinecraftClient mc) {
@@ -92,16 +80,13 @@ public final class Modules {
 				return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
 			}
 			@Override protected String sample() { return "12:34"; }
+			@Override protected String label() { return "Session"; }
+			@Override protected boolean labelFirst() { return true; }
 		});
 		add(new ArmorHud());
+		add(new PotionTimer());
 		add(new PotionHud());
-		add(new Text("memory", "Memory", "How much RAM the game is using", "cpu", Category.HUD, false, 0.92f, 0.09f) {
-			@Override protected String text(MinecraftClient mc) {
-				Runtime r = Runtime.getRuntime();
-				long used = (r.totalMemory() - r.freeMemory()) >> 20, max = r.maxMemory() >> 20;
-				return String.format("%d%%  %d/%d MB", used * 100 / Math.max(1, max), used, max);
-			}
-		});
+		add(new MemoryHud());
 		add(new Text("server", "Server address", "The server you are playing on", "globe", Category.HUD, false, 0.42f, 0.01f) {
 			@Override protected String text(MinecraftClient mc) {
 				if (mc.world == null) return null;
@@ -110,12 +95,15 @@ public final class Modules {
 				return s == null ? null : s.address;
 			}
 			@Override protected String sample() { return "play.example.net"; }
+			@Override protected ItemStack item(MinecraftClient mc) { return GRASS; }
 		});
 
 		// ---------- World ----------
 		add(new Text("day", "Day counter", "Which in-game day it is", "sun", Category.WORLD, false, 0.92f, 0.13f) {
-			@Override protected String text(MinecraftClient mc) { return mc.world == null ? null : "Day " + (mc.world.getTimeOfDay() / 24000L + 1); }
-			@Override protected String sample() { return "Day 12"; }
+			@Override protected String text(MinecraftClient mc) { return mc.world == null ? null : String.valueOf(mc.world.getTimeOfDay() / 24000L + 1); }
+			@Override protected String sample() { return "12"; }
+			@Override protected String label() { return "Day"; }
+			@Override protected boolean labelFirst() { return true; }
 		});
 		add(new Text("biome", "Biome", "The biome you are standing in", "trees", Category.WORLD, false, 0.92f, 0.17f) {
 			@Override protected String text(MinecraftClient mc) {
@@ -123,47 +111,54 @@ public final class Modules {
 				return mc.world.getBiome(mc.player.getBlockPos()).getKey().map(k -> pretty(k.getValue().getPath())).orElse(null);
 			}
 			@Override protected String sample() { return "Cherry Grove"; }
+			@Override protected ItemStack item(MinecraftClient mc) { return SAPLING; }
 		});
-		add(new Text("light", "Light level", "Block light where you stand, for mob spawning", "lightbulb", Category.WORLD, false, 0.92f, 0.21f) {
+		add(new Text("light", "Light level", "Block light where you stand. Red means mobs can spawn", "lightbulb", Category.WORLD, false, 0.92f, 0.21f) {
 			@Override protected String text(MinecraftClient mc) {
 				if (mc.world == null || mc.player == null) return null;
 				BlockPos p = mc.player.getBlockPos();
-				return "Light " + mc.world.getLightLevel(LightType.BLOCK, p);
+				return String.valueOf(mc.world.getLightLevel(LightType.BLOCK, p));
 			}
-			@Override protected String sample() { return "Light 7"; }
+			@Override protected String sample() { return "7"; }
+			@Override protected ItemStack item(MinecraftClient mc) { return TORCH; }
+			@Override protected int valueColor(MinecraftClient mc, String v) { return "0".equals(v) ? 0xFFFF6B5E : state().color; }
 		});
 
 		// ---------- PvP ----------
 		add(new Text("reach", "Reach", "Distance of your last hit", "ruler", Category.PVP, false, 0.45f, 0.62f) {
 			@Override protected String text(MinecraftClient mc) {
 				if (Combat.lastReach < 0 || Util.getMeasuringTimeMs() - Combat.lastHitAt > 3000) return null;
-				return String.format("%.2f blocks", Combat.lastReach);
+				return String.format("%.2f", Combat.lastReach);
 			}
-			@Override protected String sample() { return "2.84 blocks"; }
+			@Override protected String sample() { return "2.84"; }
+			@Override protected String label() { return "Reach"; }
+			@Override protected boolean labelFirst() { return true; }
 		});
 		add(new Text("combo", "Combo", "Hits in a row without being hit back", "swords", Category.PVP, false, 0.45f, 0.66f) {
-			@Override protected String text(MinecraftClient mc) {
-				return Combat.combo() < 2 ? null : Combat.combo() + " combo";
-			}
-			@Override protected String sample() { return "4 combo"; }
+			@Override protected String text(MinecraftClient mc) { return Combat.combo() < 2 ? null : String.valueOf(Combat.combo()); }
+			@Override protected String sample() { return "4"; }
+			@Override protected String label() { return "Combo"; }
 		});
 		add(new TargetHud());
 		add(new Text("totems", "Totem counter", "Totems of Undying in your inventory", "heart", Category.PVP, false, 0.006f, 0.25f) {
-			@Override protected String text(MinecraftClient mc) { int n = count(mc, Items.TOTEM_OF_UNDYING); return n == 0 ? null : n + " totems"; }
-			@Override protected String sample() { return "3 totems"; }
+			@Override protected String text(MinecraftClient mc) { int n = count(mc, Items.TOTEM_OF_UNDYING); return n == 0 ? null : String.valueOf(n); }
+			@Override protected String sample() { return "3"; }
+			@Override protected ItemStack item(MinecraftClient mc) { return TOTEM; }
 		});
 		add(new Text("arrows", "Arrow counter", "Arrows in your inventory", "target", Category.PVP, false, 0.006f, 0.29f) {
 			@Override protected String text(MinecraftClient mc) {
 				int n = count(mc, Items.ARROW) + count(mc, Items.SPECTRAL_ARROW) + count(mc, Items.TIPPED_ARROW);
-				return n == 0 ? null : n + " arrows";
+				return n == 0 ? null : String.valueOf(n);
 			}
-			@Override protected String sample() { return "64 arrows"; }
+			@Override protected String sample() { return "64"; }
+			@Override protected ItemStack item(MinecraftClient mc) { return ARROW; }
 		});
 		add(new Text("saturation", "Saturation", "Hidden food saturation", "drumstick", Category.UTILITY, false, 0.006f, 0.33f) {
 			@Override protected String text(MinecraftClient mc) {
-				return mc.player == null ? null : String.format("Saturation %.1f", mc.player.getHungerManager().getSaturationLevel());
+				return mc.player == null ? null : String.format("%.1f", mc.player.getHungerManager().getSaturationLevel());
 			}
-			@Override protected String sample() { return "Saturation 5.2"; }
+			@Override protected String sample() { return "5.2"; }
+			@Override protected ItemStack item(MinecraftClient mc) { return CARROT; }
 		});
 
 		// ---------- Features ----------
@@ -204,12 +199,44 @@ public final class Modules {
 
 	public static float scale(HudModule m) { return MathHelper.clamp(m.state().scale, 0.5f, 3f); }
 
+	/**
+	 * Where a module goes. Modules still on their default spot stack in a left or right column
+	 * (the right one starts below vanilla's effect icons); moved ones use their saved position.
+	 */
+	public static float[] position(MinecraftClient mc, HudModule m, int sw, int sh, boolean preview) {
+		float sc = scale(m);
+		float w = m.width(mc, preview) * sc, h = m.height(mc, preview) * sc;
+		if (m.anchor != HudModule.Anchor.FREE && m.defaultPosition()) {
+			float y = m.anchor == HudModule.Anchor.RIGHT ? rightTop(mc) : 2;
+			for (HudModule o : HUD) {
+				if (o == m) break;
+				if (o.anchor != m.anchor || !o.enabled() || !o.defaultPosition()) continue;
+				float oh = o.height(mc, preview) * scale(o);
+				if (oh > 0) y += oh + 1;
+			}
+			float x = m.anchor == HudModule.Anchor.LEFT ? 2 : m.anchor == HudModule.Anchor.TOP ? (sw - w) / 2f : sw - w - 2;
+			return new float[] { x, Math.min(y, Math.max(0, sh - h)) };
+		}
+		float x = MathHelper.clamp(m.x(sw), 0, Math.max(0, sw - w));
+		float y = MathHelper.clamp(m.y(sh), 0, Math.max(0, sh - h));
+		return new float[] { x, y };
+	}
+
+	private static float rightTop(MinecraftClient mc) {
+		if (mc.player == null) return 2;
+		boolean good = false, bad = false;
+		for (var e : mc.player.getStatusEffects()) {
+			if (!e.shouldShowIcon()) continue;
+			if (e.getEffectType().value().isBeneficial()) good = true; else bad = true;
+		}
+		return bad ? 54 : good ? 28 : 2;
+	}
+
 	public static void draw(DrawContext ctx, MinecraftClient mc, HudModule m, int sw, int sh, boolean preview) {
 		float sc = scale(m);
-		float x = MathHelper.clamp(m.x(sw), 0, Math.max(0, sw - m.width(mc, preview) * sc));
-		float y = MathHelper.clamp(m.y(sh), 0, Math.max(0, sh - m.height(mc, preview) * sc));
+		float[] p = position(mc, m, sw, sh, preview);
 		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(x, y);
+		ctx.getMatrices().translate(Math.round(p[0]), Math.round(p[1]));
 		ctx.getMatrices().scale(sc, sc);
 		m.draw(ctx, mc, preview);
 		ctx.getMatrices().popMatrix();

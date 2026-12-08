@@ -23,6 +23,7 @@ public final class Config {
 		public ModuleState(boolean enabled) { this.enabled = enabled; }
 	}
 
+	public int version = 0;
 	public Map<String, ModuleState> modules = new LinkedHashMap<>();
 	public int accent = 0xFFFFD83D;
 	public boolean emoteThirdPerson = true;
@@ -31,12 +32,19 @@ public final class Config {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("lemonclient.json");
 	public static Config get = new Config();
+	static { get.version = 2; }
 
 	public static void load() {
 		try {
 			if (Files.exists(FILE)) {
 				Config c = GSON.fromJson(Files.readString(FILE), Config.class);
 				if (c != null) { if (c.modules == null) c.modules = new LinkedHashMap<>(); get = c; }
+				if (get.version < 2) {
+					// 0.3.3: text modules dropped the grey box by default
+					get.modules.forEach((id, st) -> { if (!id.equals("keystrokes") && !id.equals("target")) st.background = false; });
+					get.version = 2;
+					save();
+				}
 			}
 		} catch (Exception e) {
 			System.err.println("[Lemon Client] Could not read config, using defaults: " + e);
@@ -54,7 +62,9 @@ public final class Config {
 		}
 	}
 
-	public static ModuleState module(String id, boolean defaultOn) {
-		return get.modules.computeIfAbsent(id, k -> new ModuleState(defaultOn));
+	public static ModuleState module(String id, boolean defaultOn) { return module(id, defaultOn, true); }
+
+	public static ModuleState module(String id, boolean defaultOn, boolean background) {
+		return get.modules.computeIfAbsent(id, k -> { ModuleState st = new ModuleState(defaultOn); st.background = background; return st; });
 	}
 }

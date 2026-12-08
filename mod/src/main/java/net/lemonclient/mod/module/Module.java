@@ -12,7 +12,7 @@ public abstract class Module {
 
 	public final String id, name, description, icon;
 	public final Category category;
-	private final boolean defaultOn;
+	protected final boolean defaultOn;
 
 	protected Module(String id, String name, String description, String icon, Category category, boolean defaultOn) {
 		this.id = id; this.name = name; this.description = description; this.icon = icon;
