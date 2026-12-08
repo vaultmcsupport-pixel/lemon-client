@@ -43,7 +43,6 @@ function wanted(m, inst) {
   return m.mods.filter(x => {
     if (x.group === 'core' && inst.performance === false && x.role !== 'branding') return false;
     if (x.group === 'pack' && !inst.pack) return false;
-    if (x.graphics && x.graphics !== (inst.graphics || 'opengl')) return false;
     if (x.feature && inst.features && inst.features[x.feature] === false) return false;
     return true;
   });
@@ -67,7 +66,7 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
   if (lemonMod) wantIds.add(LEMON_MOD.id);
   const skipped = [];
 
-  // Remove pack mods this instance should no longer have (e.g. Sodium after switching to Vulkan).
+  // Remove pack mods this instance should no longer have (e.g. VulkanMod, which Lemon no longer ships).
   const idx = modrinth.readIndex(dir);
   for (const [id, e] of Object.entries(idx)) {
     if (e.pack === true && !wantIds.has(id)) {

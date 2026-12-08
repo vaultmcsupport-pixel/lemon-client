@@ -297,13 +297,6 @@ html[data-scheme="light"] .inst-card .plus { color: var(--text); }
 .d-tabs { margin: 16px 0 12px; }
 .pane-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .pane-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
-.gfx-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.gfx-card { text-align: left; padding: 16px; border-radius: var(--r-card); display: flex; flex-direction: column; gap: 4px; position: relative; }
-.gfx-card b { font-size: 16px; font-weight: 600; }
-.gfx-card span { font-size: 12px; line-height: 16px; color: var(--muted); }
-.gfx-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), inset 0 1px 0 rgba(255, 255, 255, .22); }
-.gfx-card.on::after { content: "Active"; position: absolute; top: 14px; right: 14px; font-size: 11px; line-height: 18px; padding: 0 8px; border-radius: 9px; background: var(--accent); color: var(--on-accent); }
-.gfx-card:disabled { opacity: .5; cursor: default; }
 .feat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .feat { text-align: left; padding: 14px 16px; border-radius: var(--r-card); }
 .feat-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

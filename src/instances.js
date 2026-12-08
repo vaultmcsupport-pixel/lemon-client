@@ -44,7 +44,7 @@ class Instances {
       version,
       loader: pack ? 'fabric' : loader,
       pack: !!pack,
-      graphics: graphics === 'vulkan' ? 'vulkan' : 'opengl',
+      graphics: 'opengl',
       performance: performance !== false,
       features,
       dir,
@@ -59,7 +59,7 @@ class Instances {
     const allowed = ['name', 'version', 'loader', 'graphics', 'performance', 'features', 'lastPlayed'];
     for (const k of allowed) if (k in patch) inst[k] = patch[k];
     if (inst.pack) inst.loader = 'fabric';
-    if (inst.graphics !== 'vulkan') inst.graphics = 'opengl';
+    inst.graphics = 'opengl'; // VulkanMod was dropped in 0.3.5
     return this.save(inst);
   }
 

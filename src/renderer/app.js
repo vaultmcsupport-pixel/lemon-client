@@ -107,7 +107,6 @@ function renderSkin() {
 }
 
 // ---- instances ----
-const gfxName = g => (g === 'vulkan' ? 'Vulkan' : 'OpenGL');
 function tile(inst, big = false) {
   const t = document.createElement('div');
   t.className = 'inst-tile' + (inst.pack ? ' pack' : '') + (big ? ' big' : '');
@@ -117,7 +116,6 @@ function tile(inst, big = false) {
 }
 function instSub(inst) {
   const parts = [inst.loader === 'fabric' ? `Fabric ${inst.version}` : `Vanilla ${inst.version}`];
-  if (inst.loader === 'fabric') parts.push(gfxName(inst.graphics));
   return parts.join(', ');
 }
 function instCard(inst, onClick) {
@@ -190,7 +188,6 @@ async function renderHome() {
     const add = (txt, cls = '') => { const c = document.createElement('span'); c.className = 'chip ' + cls; c.textContent = txt; chips.appendChild(c); };
     add(`Minecraft ${inst.version}`);
     add(inst.loader === 'fabric' ? 'Fabric' : 'Vanilla');
-    if (inst.loader === 'fabric') add(gfxName(inst.graphics), inst.graphics === 'vulkan' ? 'accent' : '');
     if (inst.loader === 'fabric' && inst.performance !== false) add('Performance mods', 'accent');
   }
   const strip = $('#inst-strip');
@@ -294,33 +291,22 @@ async function renderDetail(inst) {
   const add = (txt, cls = '') => { const c = document.createElement('span'); c.className = 'chip ' + cls; c.textContent = txt; chips.appendChild(c); };
   add(`Minecraft ${inst.version}`);
   add(fabric ? 'Fabric' : 'Vanilla');
-  if (fabric) add(gfxName(inst.graphics), inst.graphics === 'vulkan' ? 'accent' : '');
   if (inst.lastPlayed) add('Played ' + new Date(inst.lastPlayed).toLocaleDateString());
 
   // Features
-  $$('#d-graphics .gfx-card').forEach(c => {
-    const on = fabric && (inst.graphics || 'opengl') === c.dataset.v;
-    c.classList.toggle('on', on);
-    c.disabled = !fabric;
-    c.onclick = () => { if (fabric && !on) patchInst(inst.id, { graphics: c.dataset.v }); };
-  });
-  $('#d-graphics').hidden = !fabric;
-  $('#d-graphics').previousElementSibling.hidden = !fabric;
   $('#d-feat-empty').hidden = fabric;
   $('#d-pack-group').hidden = !inst.pack;
   if (inst.pack && packInfo) {
     $('#d-pack-rev').textContent = `Revision ${packInfo.revision}, updates on every launch`;
     const box = $('#d-features'); box.innerHTML = '';
     for (const [key, f] of Object.entries(packInfo.features || {})) {
-      const blocked = key === 'shaders' && inst.graphics === 'vulkan';
-      const on = !blocked && inst.features?.[key] !== false;
+      const on = inst.features?.[key] !== false;
       const card = document.createElement('button');
       card.className = 'feat glass' + (on ? ' on' : '');
-      card.disabled = blocked;
       card.setAttribute('aria-pressed', String(on));
       card.innerHTML = '<div class="feat-top"><b></b><span class="switch"><i></i></span></div><p></p>';
       card.querySelector('b').textContent = f.label;
-      card.querySelector('p').textContent = blocked ? 'Not available on Vulkan' : f.description;
+      card.querySelector('p').textContent = f.description;
       card.onclick = () => patchInst(inst.id, { features: { ...(inst.features || {}), [key]: !on } });
       box.appendChild(card);
     }
@@ -580,7 +566,6 @@ function updateHint() {
   $('#b-hint').textContent =
     !inst ? '' :
     B.type === 'mod' && inst.loader !== 'fabric' ? `${inst.name} is vanilla. Switch it to Fabric to add mods` :
-    B.type === 'shader' && inst.graphics === 'vulkan' ? `${inst.name} uses Vulkan. Shaders need OpenGL with Iris` :
     B.type === 'shader' ? 'Shaders need Iris, which Lemon\'s Official Modpack includes' : '';
 }
 
