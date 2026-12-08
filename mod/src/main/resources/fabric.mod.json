@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "lemonclient",
+  "version": "${version}",
+  "name": "Lemon Client",
+  "description": "The in-game side of Lemon Client: Right Shift menu, HUD modules and emotes.",
+  "authors": ["Lemon Client"],
+  "contact": { "sources": "https://github.com/vaultmcsupport-pixel/lemon-client" },
+  "license": "All-Rights-Reserved",
+  "icon": "assets/lemonclient/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["net.lemonclient.mod.LemonClient"]
+  },
+  "mixins": ["lemonclient.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "~1.21.11",
+    "fabric-api": "*"
+  },
+  "suggests": { "modmenu": "*" }
+}

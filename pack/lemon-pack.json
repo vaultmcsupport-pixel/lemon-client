@@ -1,6 +1,6 @@
 {
   "name": "Lemon's Official Modpack",
-  "revision": 2,
+  "revision": 3,
   "recommendedVersion": "1.21.11",
   "notes": "Mods are referenced by Modrinth project id and downloaded from Modrinth at launch. Nothing is re-hosted. group: core = every Fabric instance (unless performance is switched off), pack = Official Modpack instances only. graphics: only for that renderer. feature: user can switch it off per instance.",
   "mods": [
@@ -191,15 +191,6 @@
       "pins": {
         "1.21.11": "1.21.11-2.30-fabric"
       }
-    },
-    {
-      "id": "pZ2wrerK",
-      "name": "Emotecraft",
-      "group": "pack",
-      "feature": "emotes",
-      "pins": {
-        "1.21.11": "3.2.0-b.build.176+1.21.11-fabric"
-      }
     }
   ],
   "features": {
@@ -211,11 +202,6 @@
     "hud": {
       "label": "HUD extras",
       "description": "Armor, effect bars and held item info on screen",
-      "default": true
-    },
-    "emotes": {
-      "label": "Emotes",
-      "description": "Emotecraft. Others see emotes only on servers that run it",
       "default": true
     }
   }

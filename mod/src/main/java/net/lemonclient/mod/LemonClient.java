@@ -1,0 +1,54 @@
+package net.lemonclient.mod;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.lemonclient.mod.emote.EmoteWheelScreen;
+import net.lemonclient.mod.emote.Emotes;
+import net.lemonclient.mod.module.Combat;
+import net.lemonclient.mod.module.Modules;
+import net.lemonclient.mod.ui.LemonMenuScreen;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
+
+public final class LemonClient implements ClientModInitializer {
+	public static final String ID = "lemonclient";
+	public static final KeyBinding.Category CATEGORY = KeyBinding.Category.create(Identifier.of(ID, "main"));
+
+	public static KeyBinding menuKey;
+	public static KeyBinding emoteKey;
+	private static boolean featuresApplied;
+	public static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ID);
+
+	public static Identifier id(String path) { return Identifier.of(ID, path); }
+
+	@Override
+	public void onInitializeClient() {
+		Config.load();
+		Modules.init();
+		Combat.init();
+
+		menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lemonclient.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY));
+		emoteKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lemonclient.emote", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, CATEGORY));
+
+		HudElementRegistry.addLast(id("hud"), Modules::render);
+
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (!featuresApplied && client.options != null) { featuresApplied = true; Modules.applyFeatures(); }
+			Combat.tick(client);
+			while (menuKey.wasPressed()) {
+				if (client.currentScreen == null) client.setScreen(new LemonMenuScreen(null));
+			}
+			while (emoteKey.wasPressed()) {
+				if (client.currentScreen == null && client.player != null) client.setScreen(new EmoteWheelScreen());
+			}
+			Emotes.tick(client);
+		});
+	}
+
+	public static MinecraftClient mc() { return MinecraftClient.getInstance(); }
+}

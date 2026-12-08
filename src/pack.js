@@ -8,29 +8,33 @@ const modrinth = require('./modrinth');
 const MANIFEST_URL = 'https://raw.githubusercontent.com/vaultmcsupport-pixel/lemon-client/main/pack/lemon-pack.json';
 const BUNDLED = path.join(__dirname, '..', 'pack', 'lemon-pack.json');
 
-let cached = null;
+// Lemon Client's own mod (Right Shift menu, HUD modules, emotes), built from mod/ and shipped inside the app.
+const LEMON_MOD = { id: 'lemonclient', file: 'lemonclient.jar', src: path.join(__dirname, '..', 'pack', 'mods', 'lemonclient.jar'), versions: ['1.21.11'] };
+
+// The newest revision wins, wherever it came from: GitHub, the last download, or the copy
+// shipped with the app. An app update can carry a newer pack than GitHub has seen yet.
+let cached = null, cachedAt = 0;
 async function manifest(cacheDir) {
-  if (cached) return cached;
+  if (cached && Date.now() - cachedAt < 10 * 60 * 1000) return cached;
   const cacheFile = path.join(cacheDir, 'lemon-pack.json');
   const valid = m => m && Array.isArray(m.mods) && m.mods.every(x => typeof x.id === 'string');
+  const read = f => { try { const m = JSON.parse(fs.readFileSync(f, 'utf8')); return valid(m) ? m : null; } catch { return null; } };
+  let remote = null;
   try {
     const res = await fetch(MANIFEST_URL, { signal: AbortSignal.timeout(6000), headers: { 'Cache-Control': 'no-cache' } });
     if (res.ok) {
       const m = await res.json();
       if (valid(m)) {
+        remote = m;
         fs.mkdirSync(cacheDir, { recursive: true });
         fs.writeFileSync(cacheFile, JSON.stringify(m));
-        return (cached = m);
       }
     }
   } catch {}
-  // Offline: use whichever local copy is newer, the cache or the one shipped with the app.
-  const local = [cacheFile, BUNDLED]
-    .map(f => { try { const m = JSON.parse(fs.readFileSync(f, 'utf8')); return valid(m) ? m : null; } catch { return null; } })
-    .filter(Boolean)
-    .sort((a, b) => (b.revision || 0) - (a.revision || 0));
-  if (local.length) return (cached = local[0]);
-  throw new Error('Could not load the Lemon modpack list');
+  const all = [remote, read(cacheFile), read(BUNDLED)].filter(Boolean).sort((a, b) => (b.revision || 0) - (a.revision || 0));
+  if (!all.length) throw new Error('Could not load the Lemon modpack list');
+  cached = all[0]; cachedAt = Date.now();
+  return cached;
 }
 
 // Which manifest entries this instance should have.
@@ -59,6 +63,8 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
   const m = await manifest(cacheDir);
   const want = wanted(m, inst);
   const wantIds = new Set(want.map(x => x.id));
+  const lemonMod = inst.loader === 'fabric' && LEMON_MOD.versions.includes(inst.version);
+  if (lemonMod) wantIds.add(LEMON_MOD.id);
   const skipped = [];
 
   // Remove pack mods this instance should no longer have (e.g. Sodium after switching to Vulkan).
@@ -91,7 +97,29 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
       skipped.push(x.name);
     }
   }
+  if (lemonMod) {
+    try { installLemonMod(dir); } catch (e) { skipped.push('Lemon Client mod'); }
+  }
   return { skipped, revision: m.revision };
+}
+
+// Copies the bundled mod in when it is missing or different. Read and write instead of
+// copyFile so it also works from inside the packed app.asar.
+function installLemonMod(dir) {
+  const buf = fs.readFileSync(LEMON_MOD.src);
+  const dest = path.join(dir, 'mods', LEMON_MOD.file);
+  let same = false;
+  try { same = fs.readFileSync(dest).equals(buf); } catch {}
+  if (!same) {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest + '.part', buf);
+    fs.renameSync(dest + '.part', dest);
+  }
+  const idx = modrinth.readIndex(dir);
+  if (!idx[LEMON_MOD.id] || idx[LEMON_MOD.id].file !== LEMON_MOD.file) {
+    idx[LEMON_MOD.id] = { file: LEMON_MOD.file, folder: 'mods', type: 'mod', title: 'Lemon Client', icon: null, versionId: 'bundled', gameVersion: null, loader: 'fabric', pack: true };
+    modrinth.writeIndex(dir, idx);
+  }
 }
 
 // Branding: the game window says Lemon Client. The icon stays Minecraft's own.

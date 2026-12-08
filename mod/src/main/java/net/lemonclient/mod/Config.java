@@ -1,0 +1,60 @@
+package net.lemonclient.mod;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Everything the player changes in the Right Shift menu, saved to config/lemonclient.json. */
+public final class Config {
+	public static final class ModuleState {
+		public boolean enabled;
+		public float x = -1, y = -1;     // position as a fraction of the screen, -1 means default
+		public float scale = 1f;
+		public boolean background = true;
+		public boolean shadow = true;
+		public int color = 0xFFFFFFFF;
+		public ModuleState() {}
+		public ModuleState(boolean enabled) { this.enabled = enabled; }
+	}
+
+	public Map<String, ModuleState> modules = new LinkedHashMap<>();
+	public int accent = 0xFFFFD83D;
+	public boolean emoteThirdPerson = true;
+	public boolean emoteStopOnMove = true;
+
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("lemonclient.json");
+	public static Config get = new Config();
+
+	public static void load() {
+		try {
+			if (Files.exists(FILE)) {
+				Config c = GSON.fromJson(Files.readString(FILE), Config.class);
+				if (c != null) { if (c.modules == null) c.modules = new LinkedHashMap<>(); get = c; }
+			}
+		} catch (Exception e) {
+			System.err.println("[Lemon Client] Could not read config, using defaults: " + e);
+		}
+	}
+
+	public static void save() {
+		try {
+			Files.createDirectories(FILE.getParent());
+			Path tmp = FILE.resolveSibling("lemonclient.json.tmp");
+			Files.writeString(tmp, GSON.toJson(get));
+			Files.move(tmp, FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException e) {
+			System.err.println("[Lemon Client] Could not save config: " + e);
+		}
+	}
+
+	public static ModuleState module(String id, boolean defaultOn) {
+		return get.modules.computeIfAbsent(id, k -> new ModuleState(defaultOn));
+	}
+}
