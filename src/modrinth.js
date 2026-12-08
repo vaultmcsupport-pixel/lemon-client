@@ -24,7 +24,7 @@ async function get(url) {
 async function search({ type = 'mod', query = '', sort = 'relevance', gameVersion, loader, offset = 0, limit = 50 }) {
   const facets = [[`project_type:${type}`]];
   if (gameVersion) facets.push([`versions:${gameVersion}`]);
-  if (type === 'mod' && loader) facets.push([`categories:${loader}`]);
+  if ((type === 'mod' || type === 'modpack') && loader) facets.push([`categories:${loader}`]);
   const q = new URLSearchParams({
     query,
     index: sort,
@@ -168,4 +168,73 @@ function uninstall(projectId, gameDir) {
   return true;
 }
 
-module.exports = { search, versions, versionById, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };
+// ---- modpacks (.mrpack) ----
+// Inside a pack path, never outside it: "mods/x.jar" is fine, "../x" or "C:\x" is not.
+function safeJoin(root, rel) {
+  const out = path.resolve(root, rel);
+  if (!out.startsWith(path.resolve(root) + path.sep)) throw new Error(`Unsafe path in modpack: ${rel}`);
+  return out;
+}
+// Newest Fabric version of a modpack, or the exact one asked for.
+async function packVersion(projectId, versionId) {
+  if (versionId) return get(`${API}/version/${encodeURIComponent(versionId)}`);
+  const q = new URLSearchParams({ loaders: JSON.stringify(['fabric']) });
+  const list = await get(`${API}/project/${encodeURIComponent(projectId)}/version?${q}`);
+  const v = list.find(x => x.version_type === 'release') || list[0];
+  if (!v) throw new Error('This modpack has no Fabric version. Lemon runs Fabric and vanilla packs.');
+  return v;
+}
+// Reads a .mrpack (a zip with modrinth.index.json): returns what it needs before anything is written.
+async function readPack(version) {
+  const file = version.files.find(f => f.primary) || version.files[0];
+  if (!file || !/\.mrpack$/i.test(file.filename)) throw new Error('This version has no .mrpack file.');
+  const res = await fetch(file.url, { headers: { 'User-Agent': UA } });
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (file.hashes?.sha1 && crypto.createHash('sha1').update(buf).digest('hex') !== file.hashes.sha1) throw new Error('The modpack file is damaged (checksum mismatch).');
+  const AdmZip = require('adm-zip');
+  const zip = new AdmZip(buf);
+  const idx = JSON.parse(zip.getEntry('modrinth.index.json').getData().toString('utf8'));
+  const deps = idx.dependencies || {};
+  if (!deps['fabric-loader']) {
+    const other = ['forge', 'neoforge', 'quilt-loader'].find(k => deps[k]);
+    throw new Error(other ? `This modpack runs on ${other.replace('-loader', '')}. Lemon runs Fabric and vanilla packs.` : 'This modpack does not say which loader it needs.');
+  }
+  return { zip, idx, minecraft: deps.minecraft, loader: deps['fabric-loader'] };
+}
+// Downloads every file of the pack (hash-checked) and applies its overrides into gameDir.
+async function installPack(pack, gameDir, onStatus = () => {}) {
+  const files = (pack.idx.files || []).filter(f => !(f.env && f.env.client === 'unsupported'));
+  let done = 0, fabricApi = false;
+  const one = async f => {
+    const dest = safeJoin(gameDir, f.path);
+    if (/fabric-api/i.test(path.basename(f.path))) fabricApi = true;
+    let lastErr;
+    for (const url of f.downloads || []) {
+      try {
+        const res = await fetch(url, { headers: { 'User-Agent': UA } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (f.hashes?.sha1 && crypto.createHash('sha1').update(buf).digest('hex') !== f.hashes.sha1) throw new Error('checksum mismatch');
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, buf);
+        onStatus(`Downloading files ${++done} of ${files.length}`);
+        return;
+      } catch (e) { lastErr = e; }
+    }
+    throw new Error(`Could not download ${path.basename(f.path)}: ${lastErr ? lastErr.message : 'no download link'}`);
+  };
+  let i = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => { while (i < files.length) await one(files[i++]); }));
+  onStatus('Applying the pack settings');
+  for (const e of pack.zip.getEntries()) {
+    const m = e.entryName.match(/^(overrides|client-overrides)\/(.+)$/);
+    if (!m || e.isDirectory) continue;
+    const dest = safeJoin(gameDir, m[2]);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, e.getData());
+  }
+  return { files: files.length, fabricApi };
+}
+
+module.exports = { packVersion, readPack, installPack, search, versions, versionById, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };

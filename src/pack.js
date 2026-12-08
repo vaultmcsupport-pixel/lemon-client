@@ -40,6 +40,10 @@ async function manifest(cacheDir) {
 // Which manifest entries this instance should have.
 function wanted(m, inst) {
   if (inst.loader !== 'fabric') return [];
+  // A Modrinth modpack brings its own mods: add only the title branding, plus Fabric API when the
+  // pack has none, since Lemon's own mod needs it.
+  const own = inst.modpack || inst.imported;
+  if (own) return m.mods.filter(x => x.role === 'branding' || (x.name === 'Fabric API' && !own.fabricApi));
   return m.mods.filter(x => {
     if (x.group === 'core' && inst.performance === false && x.role !== 'branding') return false;
     if (x.group === 'pack' && !inst.pack) return false;

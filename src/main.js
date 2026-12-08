@@ -13,17 +13,35 @@ const { startUpdater } = require('./updater');
 const Instances = require('./instances');
 const pack = require('./pack');
 const { NowPlaying } = require('./lyrics');
+const diagnose = require('./diagnose');
+const AdmZip = require('adm-zip');
+const importer = require('./importer');
+let lastScan = new Map(); // dir -> scanned instance, so only scanned folders can be imported
 let nowPlaying = null;
-// Whether the Lyrics module is on in this instance, read from the mod's config every few seconds.
+// Which now-playing modules (Lyrics, Now playing) are on in this instance, read from the mod's config every few seconds.
 function lyricsOn(dir) {
-  let at = 0, on = false;
+  let at = 0, on = { lyrics: false, media: false };
   return () => {
     if (Date.now() - at > 3000) {
       at = Date.now();
-      try { on = !!JSON.parse(fs.readFileSync(path.join(dir, 'config', 'lemonclient.json'), 'utf8')).modules?.lyrics?.enabled; } catch { on = false; }
+      try {
+        const m = JSON.parse(fs.readFileSync(path.join(dir, 'config', 'lemonclient.json'), 'utf8')).modules || {};
+        on = { lyrics: !!m.lyrics?.enabled, media: !!m.media?.enabled };
+      } catch { on = { lyrics: false, media: false }; }
     }
     return on;
   };
+}
+
+// Vanilla's one-time accessibility screen waits for a click and holds up quick play into a world.
+// Lemon has its own settings, so mark it as seen; every other option is left as the player set it.
+function skipOnboarding(dir) {
+  const f = path.join(dir, 'options.txt');
+  try {
+    if (!fs.existsSync(f)) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, 'onboardAccessibility:false\n'); return; }
+    const t = fs.readFileSync(f, 'utf8');
+    if (/^onboardAccessibility:true/m.test(t)) fs.writeFileSync(f, t.replace(/^onboardAccessibility:true/m, 'onboardAccessibility:false'));
+  } catch {}
 }
 
 let win;
@@ -31,6 +49,7 @@ let store;
 let instances;
 let gameRunning = false;
 let gameProc = null; // the running game, so Stop can end it
+let stoppedByUser = false;
 let updater = { check: async () => null, install: () => {} };
 let lastUpdateStatus = null;
 
@@ -264,6 +283,57 @@ ipcMain.handle('instances:create', (_e, opts) => {
   if (!o.version) throw new Error('Pick a Minecraft version.');
   return instances.create({ name: o.name, version: o.version, loader: o.loader, pack: o.pack, graphics: o.graphics, features: o.features || {} });
 });
+// ---- import from other launchers ----
+ipcMain.handle('import:scan', () => {
+  const r = importer.scan();
+  lastScan = new Map(r.launchers.flatMap(l => l.instances.map(i => [i.dir, i])));
+  return r;
+});
+ipcMain.handle('import:run', async (_e, { dir, version, name }) => {
+  const src = lastScan.get(dir);
+  if (!src) throw new Error('Scan again, that instance was not found.');
+  if (!['fabric', 'vanilla'].includes(src.loader)) throw new Error(`${src.name} uses ${src.loader}. Lemon runs Fabric and vanilla.`);
+  const v = version || src.version;
+  if (!v) throw new Error('Pick the Minecraft version for this instance.');
+  const inst = instances.create({ name: String(name || src.name).slice(0, 40), version: v, loader: src.loader, performance: false, features: {} });
+  try {
+    const r = await importer.copyInto(src.dir, instDir(inst), text => send('import:progress', { dir, text }));
+    instances.save({ ...instances.get(inst.id), imported: { from: src.source, fabricApi: r.fabricApi } });
+    return { id: inst.id, name: inst.name };
+  } catch (e) {
+    try { await instances.remove(inst.id); } catch {}
+    throw e;
+  }
+});
+
+// A Modrinth modpack (Fabulously Optimized and the like) as its own instance.
+ipcMain.handle('modpack:install', async (_e, { projectId, versionId, title, icon }) => {
+  const status = text => send('modpack:progress', { projectId, text });
+  status('Reading the modpack');
+  const version = await modrinth.packVersion(projectId, versionId);
+  const p = await modrinth.readPack(version);
+  if (!p.minecraft) throw new Error('This modpack does not say which Minecraft version it needs.');
+  const name = String(title || p.idx.name || 'Modpack').slice(0, 40);
+  const inst = instances.create({ name, version: p.minecraft, loader: 'fabric', performance: false, features: {} });
+  try {
+    const r = await modrinth.installPack(p, instDir(inst), status);
+    instances.save({ ...instances.get(inst.id), modpack: { projectId, versionId: version.id, versionNumber: version.version_number, fabricApi: r.fabricApi } });
+    if (icon) {
+      try {
+        const res = await fetch(icon);
+        if (res.ok) {
+          const img = nativeImage.createFromBuffer(Buffer.from(await res.arrayBuffer()));
+          if (!img.isEmpty()) fs.writeFileSync(instances.iconPath(inst.id), img.resize({ width: 128, height: 128 }).toPNG());
+        }
+      } catch {}
+    }
+    status('Done');
+    return { id: inst.id, name, files: r.files, minecraft: p.minecraft };
+  } catch (e) {
+    try { await instances.remove(inst.id); } catch {}
+    throw e;
+  }
+});
 ipcMain.handle('instances:update', (_e, id, patch) => {
   const inst = instances.update(id, patch || {});
   if (['version', 'loader', 'performance', 'features'].some(k => k in (patch || {}))) syncInBackground(id);
@@ -301,6 +371,7 @@ ipcMain.handle('pack:info', async () => {
 // Ends the game Lemon started, with everything it spawned. Unsaved progress since the last autosave is lost.
 ipcMain.handle('game:stop', () => {
   if (!gameProc || !gameProc.pid) return false;
+  stoppedByUser = true;
   if (process.platform === 'win32') spawn('taskkill', ['/PID', String(gameProc.pid), '/T', '/F'], { windowsHide: true });
   else gameProc.kill('SIGKILL');
   return true;
@@ -345,6 +416,7 @@ ipcMain.handle('game:launch', async (_e, instanceId, world) => {
     const manifest = await getManifest();
     const entry = manifest.versions.find(v => v.id === versionId);
 
+    skipOnboarding(dir);
     let custom;
     if (loader === 'fabric') {
       send('launch:status', { stage: 'loader', text: 'Installing Fabric…' });
@@ -361,12 +433,27 @@ ipcMain.handle('game:launch', async (_e, instanceId, world) => {
       if (p.total > 1024 * 1024) send('launch:progress', { task: `Downloading ${p.name}`, current: p.current, total: p.total });
     });
     launcher.on('debug', m => send('launch:log', String(m)));
+    let output = '';
+    stoppedByUser = false;
+    const keep = m => { output = (output + String(m)).slice(-300000); };
+    launcher.on('debug', keep);
     launcher.on('data', m => {
+      keep(m);
       send('launch:log', String(m));
       send('launch:status', { stage: 'running', text: 'Playing' });
     });
     let startedAt = 0;
+    const launchedAt = Date.now();
     launcher.on('close', code => {
+      // Tell the person why, in plain words, unless they closed it themselves.
+      if (code !== 0 && code !== null && !stoppedByUser) {
+        try {
+          const S2 = inst.settings || {};
+          const r = diagnose.analyze({ dir, output, code, startedAt: launchedAt, memoryMB: (S2.java && S2.java.memoryMB) || store.get('maxRamMB') });
+          send('launch:crash', { ...r, instanceId: inst.id });
+        } catch (e) { send('launch:log', `[diagnose] ${e.message}
+`); }
+      }
       gameRunning = false;
       if (startedAt) { const cur = instances.list().find(i => i.id === inst.id); instances.update(inst.id, { playMs: ((cur && cur.playMs) || 0) + (Date.now() - startedAt) }); }
       gameProc = null;
@@ -428,6 +515,31 @@ ipcMain.handle('game:launch', async (_e, instanceId, world) => {
     gameRunning = false;
     throw err;
   }
+});
+
+// ---- crash helper actions ----
+ipcMain.handle('diag:open', (_e, f) => {
+  const base = path.resolve(userData());
+  if (!f || !path.resolve(f).startsWith(base) || !fs.existsSync(f)) return false;
+  shell.openPath(f); return true;
+});
+// Disables the jar whose fabric.mod.json names this mod (by id or name) by renaming it to .disabled.
+ipcMain.handle('diag:disableMod', (_e, instanceId, mod) => {
+  const mods = path.join(instDir(mustInstance(instanceId)), 'mods');
+  const want = String(mod || '').toLowerCase();
+  if (!want) return null;
+  for (const n of fs.readdirSync(mods).filter(n => n.endsWith('.jar'))) {
+    try {
+      const e = new AdmZip(path.join(mods, n)).getEntry('fabric.mod.json');
+      if (!e) continue;
+      const j = JSON.parse(e.getData().toString('utf8').replace(/^﻿/, ''));
+      if (String(j.id).toLowerCase() === want || String(j.name || '').toLowerCase() === want) {
+        fs.renameSync(path.join(mods, n), path.join(mods, n + '.disabled'));
+        return n;
+      }
+    } catch {}
+  }
+  return null;
 });
 
 // ---- per-instance launch helpers ----

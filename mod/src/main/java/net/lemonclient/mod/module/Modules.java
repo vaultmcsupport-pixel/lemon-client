@@ -88,8 +88,24 @@ public final class Modules {
 		add(new PotionHud());
 		add(new MemoryHud());
 		add(new LyricsHud());
+		add(new MediaHud());
+		add(new InventoryHud());
+		add(new Text("sprint", "Sprint status", "Shows when you are sprinting, sneaking or flying, and if it is toggled", "footprints", Category.HUD, false, 0.006f, 0.37f) {
+			@Override protected String text(MinecraftClient mc) {
+				if (mc.player == null) return null;
+				var o = mc.options;
+				if (mc.player.getAbilities().flying) return "Flying";
+				if (o.getSneakToggled().getValue() && o.sneakKey.isPressed()) return "Sneaking (toggled)";
+				if (mc.player.isSneaking()) return "Sneaking";
+				if (o.getSprintToggled().getValue() && o.sprintKey.isPressed()) return "Sprinting (toggled)";
+				if (mc.player.isSprinting()) return "Sprinting";
+				return null;
+			}
+			@Override protected String sample() { return "Sprinting (toggled)"; }
+		});
 		add(new MotionBlur());
 		add(new TitleMenu());
+		Visuals.init(Modules::add);
 		add(new Text("server", "Server address", "The server you are playing on", "globe", Category.HUD, false, 0.42f, 0.01f) {
 			@Override protected String text(MinecraftClient mc) {
 				if (mc.world == null) return null;
@@ -165,7 +181,7 @@ public final class Modules {
 		});
 
 		// ---------- Features ----------
-		FULLBRIGHT = add(new Module("fullbright", "Fullbright", "See in the dark without night vision", "zap", Category.UTILITY, false) {});
+		FULLBRIGHT = add(new Module("fullbright", "Fullbright", "See in the dark without night vision", "zap", Category.VISUAL, false) {});
 		add(new Module("togglesprint", "Toggle sprint", "Tap sprint once instead of holding it", "footprints", Category.UTILITY, false) {
 			@Override protected void onToggle(boolean on) { MinecraftClient.getInstance().options.getSprintToggled().setValue(on); }
 		});

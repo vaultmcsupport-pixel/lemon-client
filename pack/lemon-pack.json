@@ -1,6 +1,6 @@
 {
   "name": "Lemon's Official Modpack",
-  "revision": 5,
+  "revision": 6,
   "recommendedVersion": "1.21.11",
   "notes": "Mods are referenced by Modrinth project id and downloaded from Modrinth at launch. Nothing is re-hosted. group: core = every Fabric instance (unless performance is switched off), pack = Official Modpack instances only. feature: user can switch it off per instance.",
   "mods": [
@@ -86,6 +86,46 @@
       }
     },
     {
+      "id": "51shyZVL",
+      "name": "More Culling",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "1.6.2"
+      }
+    },
+    {
+      "id": "g96Z4WVZ",
+      "name": "BadOptimizations",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "3.0.1"
+      }
+    },
+    {
+      "id": "Ps1zyz6x",
+      "name": "ScalableLux",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "0.1.6+fabric.c25518a"
+      }
+    },
+    {
+      "id": "x1hIzbuY",
+      "name": "FastQuit",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "3.1.3+mc1.21.11"
+      }
+    },
+    {
+      "id": "9mtu0sUO",
+      "name": "Fast IP Ping",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "v1.0.12-mc1.21.11-fabric"
+      }
+    },
+    {
       "id": "PtjYWJkn",
       "name": "Sodium Extra",
       "group": "pack",
@@ -111,22 +151,6 @@
       }
     },
     {
-      "id": "2M01OLQq",
-      "name": "Shulker Box Tooltip",
-      "group": "pack",
-      "pins": {
-        "1.21.11": "5.2.16+1.21.11-fabric"
-      }
-    },
-    {
-      "id": "KKLrfZbI",
-      "name": "Sprint Indicator",
-      "group": "pack",
-      "pins": {
-        "1.21.11": "2.1.1+1.21.11"
-      }
-    },
-    {
       "id": "tEcWzCZz",
       "name": "Held Item Info",
       "group": "pack",
@@ -149,14 +173,6 @@
       "group": "pack",
       "pins": {
         "1.21.11": "17.0.0"
-      }
-    },
-    {
-      "id": "w7ThoJFB",
-      "name": "Zoomify",
-      "group": "pack",
-      "pins": {
-        "1.21.11": "2.15.2+1.21.11"
       }
     },
     {

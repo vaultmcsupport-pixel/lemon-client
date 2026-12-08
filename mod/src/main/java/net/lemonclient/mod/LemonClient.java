@@ -21,6 +21,7 @@ public final class LemonClient implements ClientModInitializer {
 
 	public static KeyBinding menuKey;
 	public static KeyBinding emoteKey;
+	public static KeyBinding zoomKey;
 	private static boolean featuresApplied;
 	public static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ID);
 
@@ -34,6 +35,16 @@ public final class LemonClient implements ClientModInitializer {
 
 		menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lemonclient.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY));
 		emoteKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lemonclient.emote", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, CATEGORY));
+
+		zoomKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lemonclient.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, CATEGORY));
+		net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback.EVENT.register(d -> d instanceof net.lemonclient.mod.tooltip.ShulkerTooltip.Data s ? new net.lemonclient.mod.tooltip.ShulkerTooltip.Component(s) : null);
+
+		// With the shulker grid showing, vanilla's "Diamond x5 ... and 3 more" lines would say it twice.
+		net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
+			if (!net.lemonclient.mod.module.Visuals.on(net.lemonclient.mod.module.Visuals.SHULKER_PREVIEW)) return;
+			if (!(stack.getItem() instanceof net.minecraft.item.BlockItem b) || !(b.getBlock() instanceof net.minecraft.block.ShulkerBoxBlock)) return;
+			lines.removeIf(t -> t.getContent() instanceof net.minecraft.text.TranslatableTextContent tc && tc.getKey().startsWith("item.container."));
+		});
 
 		HudElementRegistry.addLast(id("hud"), Modules::render);
 

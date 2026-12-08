@@ -64,4 +64,8 @@ contextBridge.exposeInMainWorld('lemon', {
   onPackSynced: on('pack:synced'),
   onProgress: on('launch:progress'),
   onLog: on('launch:log'),
+  onCrash: on('launch:crash'),
+  importer: { scan: () => ipcRenderer.invoke('import:scan'), run: o => ipcRenderer.invoke('import:run', o), onProgress: on('import:progress') },
+  modpack: { install: o => ipcRenderer.invoke('modpack:install', o), onProgress: on('modpack:progress') },
+  diag: { open: f => ipcRenderer.invoke('diag:open', f), disableMod: (id, mod) => ipcRenderer.invoke('diag:disableMod', id, mod) },
 });

@@ -9,6 +9,7 @@ const readline = require('readline');
 const { spawn } = require('child_process');
 
 const FILE = 'lemonclient-nowplaying.json';
+const COVER = 'lemonclient-cover.png';
 const API = 'https://lrclib.net/api';
 
 // "[01:02.34]text" lines to [[ms, text], ...]; a line can carry several timestamps.
@@ -35,7 +36,7 @@ function clean(title, artist) {
 class NowPlaying {
   constructor(userAgent, log = () => {}) {
     this.ua = userAgent; this.log = log;
-    this.proc = null; this.dir = null; this.enabled = () => false;
+    this.proc = null; this.dir = null; this.enabled = () => ({});
     this.cache = new Map(); this.key = null; this.lyrics = null; this.state = 'none';
   }
 
@@ -51,26 +52,38 @@ class NowPlaying {
 
   stop() {
     if (this.proc) { try { this.proc.kill(); } catch {} this.proc = null; }
-    if (this.dir) { try { fs.unlinkSync(path.join(this.dir, FILE)); } catch {} }
-    this.dir = null; this.key = null;
+    if (this.dir) for (const f of [FILE, COVER]) { try { fs.unlinkSync(path.join(this.dir, f)); } catch {} }
+    this.dir = null; this.key = null; this.lyricsFor = null;
   }
 
   onLine(line) {
     let s;
     try { s = JSON.parse(line); } catch { return; }
     if (!this.dir) return;
-    const file = path.join(this.dir, FILE);
-    if (!this.enabled() || !s.title) { try { fs.unlinkSync(file); } catch {} return; }
+    const file = path.join(this.dir, FILE), cover = path.join(this.dir, COVER);
+    if (s.cover) this.coverData = s.cover;
+    const on = this.enabled() || {};
+    if (!(on.lyrics || on.media) || !s.title) { for (const f of [file, cover]) { try { fs.unlinkSync(f); } catch {} } this.key = null; this.coverWritten = false; return; }
     const now = Date.now();
     let pos = s.pos + (s.playing && s.upd > 0 ? now - s.upd : 0);
     if (s.dur > 0) pos = Math.min(pos, s.dur);
     const key = `${s.title}\u0000${s.artist}`;
     if (key !== this.key) {
-      this.key = key; this.lyrics = null; this.state = 'loading';
+      this.key = key; this.lyrics = null; this.state = 'none'; this.lyricsFor = null;
+      if (!s.cover) this.coverData = null;
+      try { fs.unlinkSync(cover); } catch {}
+      this.coverWritten = false;
+    }
+    // The cover comes from Windows itself; it is only written to the instance folder for the mod to draw.
+    if (s.cover) this.coverWritten = false;
+    if (this.coverData && !this.coverWritten) { try { fs.writeFileSync(cover + '.tmp', Buffer.from(this.coverData, 'base64')); fs.renameSync(cover + '.tmp', cover); this.coverWritten = true; } catch {} }
+    // Lyrics are only looked up (song title and artist sent to LRCLIB) while the Lyrics module is on.
+    if (on.lyrics && this.lyricsFor !== key) {
+      this.lyricsFor = key; this.state = 'loading';
       this.fetch(s).then(lines => { if (this.key === key) { this.lyrics = lines; this.state = lines && lines.length ? 'lyrics' : 'none'; } });
     }
     const c = clean(s.title, s.artist);
-    const data = { title: c.title, artist: c.artist, playing: !!s.playing, pos: Math.max(0, Math.round(pos)), at: now, state: this.state, lines: this.lyrics || [] };
+    const data = { title: c.title, artist: c.artist, playing: !!s.playing, pos: Math.max(0, Math.round(pos)), dur: s.dur > 0 ? s.dur : 0, at: now, state: this.state, lines: this.lyrics || [] };
     try { fs.writeFileSync(file + '.tmp', JSON.stringify(data)); fs.renameSync(file + '.tmp', file); } catch {}
   }
 
@@ -104,4 +117,4 @@ class NowPlaying {
   }
 }
 
-module.exports = { NowPlaying, parseLrc, clean, FILE };
+module.exports = { NowPlaying, parseLrc, clean, FILE, COVER };

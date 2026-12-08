@@ -782,6 +782,25 @@ function itemEl(h) {
     btn.title = on ? 'Click to remove' : '';
   };
   paint();
+  if (B.type === 'modpack') {
+    // A modpack becomes its own instance, so there is no target and no installed state.
+    el.querySelector('.ver-btn').hidden = true;
+    btn.textContent = 'Install';
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      btn.disabled = true; btn.textContent = 'Starting';
+      const off = L.modpack.onProgress(({ projectId, text }) => { if (projectId === h.id) btn.textContent = text.replace(/^Downloading files /, ''); });
+      try {
+        const r = await L.modpack.install({ projectId: h.id, title: h.title, icon: h.icon });
+        await loadInstances();
+        await select(r.id);
+        toast(`${r.name} is ready: Minecraft ${r.minecraft}, ${r.files} files`, true);
+        btn.textContent = 'Added';
+      } catch (e) { toast(cleanErr(e)); btn.textContent = 'Install'; btn.disabled = false; }
+      if (typeof off === 'function') off();
+    };
+    return el;
+  }
   btn.onclick = async () => {
     if (btn.disabled) return;
     const inst = targetInst();
@@ -810,7 +829,8 @@ function updateHint() {
   $('#b-hint').textContent =
     !inst ? '' :
     B.type === 'mod' && inst.loader !== 'fabric' ? `${inst.name} is vanilla. Switch it to Fabric to add mods` :
-    B.type === 'shader' ? 'Shaders need Iris, which Lemon\'s Official Modpack includes' : '';
+    B.type === 'shader' ? 'Shaders need Iris, which Lemon\'s Official Modpack includes' :
+    B.type === 'modpack' ? 'Each modpack installs as its own instance. Fabric packs only' : '';
 }
 
 async function loadPage(page) {
@@ -831,7 +851,7 @@ async function loadPage(page) {
     const inst = targetInst();
     const r = await L.modrinth.search({
       type: B.type, query: $('#b-query').value.trim(), sort: $('#b-sort').value,
-      gameVersion: inst?.version, loader: B.type === 'mod' ? 'fabric' : undefined,
+      gameVersion: B.type === 'modpack' ? undefined : inst?.version, loader: B.type === 'mod' || B.type === 'modpack' ? 'fabric' : undefined,
       offset: page * PAGE, limit: PAGE,
     });
     if (gen !== B.gen) return;
@@ -926,6 +946,7 @@ $$('#browse-tabs .tab').forEach(t => {
   t.onclick = () => {
     $$('#browse-tabs .tab').forEach(x => x.classList.toggle('active', x === t));
     B.type = t.dataset.type;
+    $('#b-target').hidden = B.type === 'modpack';
     resetBrowse();
   };
 });
@@ -1118,6 +1139,100 @@ function lensMap() {
   $('#lens-map').setAttribute('href', cv.toDataURL('image/png'));
 }
 lensMap();
+
+// ---- import from another launcher ----
+async function openImport() {
+  closeNew();
+  $('#import').hidden = false;
+  const list = $('#import-list');
+  list.innerHTML = '<p class="hint">Looking for launchers</p>';
+  let r;
+  try { r = await L.importer.scan(); } catch (e) { list.innerHTML = ''; return toast(cleanErr(e)); }
+  list.innerHTML = '';
+  if (!r.launchers.length) list.innerHTML = '<p class="hint">No other launchers with instances were found on this computer.</p>';
+  for (const l of r.launchers) {
+    const head = document.createElement('div'); head.className = 'import-head';
+    head.innerHTML = '<b></b><span></span>';
+    head.querySelector('b').textContent = l.name;
+    head.querySelector('span').textContent = `${l.instances.length} instance${l.instances.length === 1 ? '' : 's'}`;
+    list.appendChild(head);
+    for (const i of l.instances) list.appendChild(importRow(i));
+  }
+  if (r.unsupported.length) {
+    const p = document.createElement('p'); p.className = 'hint import-note';
+    p.textContent = `Also found ${r.unsupported.join(' and ')}. Their instances are built into the client and cannot be copied.`;
+    list.appendChild(p);
+  }
+}
+function importRow(i) {
+  const row = document.createElement('div'); row.className = 'import-row';
+  const ok = i.loader === 'fabric' || i.loader === 'vanilla';
+  const info = document.createElement('div'); info.className = 'import-info';
+  const t = document.createElement('b'); t.textContent = i.name;
+  const s = document.createElement('span');
+  const bits = [ok ? (i.loader === 'fabric' ? 'Fabric' : 'Vanilla') + (i.version ? ' ' + i.version : '') : i.loader[0].toUpperCase() + i.loader.slice(1)];
+  if (i.mods) bits.push(`${i.mods} mod${i.mods === 1 ? "" : "s"}`);
+  if (i.worlds) bits.push(`${i.worlds} world${i.worlds === 1 ? '' : 's'}`);
+  s.textContent = bits.join('  ·  ');
+  info.append(t, s);
+  row.appendChild(info);
+  let pick = null;
+  if (ok && !i.version && versionData) {
+    pick = document.createElement('select'); pick.className = 'import-ver'; pick.setAttribute('aria-label', 'Minecraft version');
+    pick.innerHTML = '<option value="">Version?</option>';
+    for (const v of versionData.versions.filter(v => v.type === 'release').slice(0, 60)) { const o = document.createElement('option'); o.value = o.textContent = v.id; pick.appendChild(o); }
+    row.appendChild(pick);
+  }
+  const b = document.createElement('button');
+  b.className = ok ? 'btn-2' : 'btn-2'; b.textContent = ok ? 'Import' : 'Not supported';
+  b.disabled = !ok;
+  if (!ok) b.title = `${i.loader} is not supported, Lemon runs Fabric and vanilla`;
+  b.onclick = async () => {
+    const version = pick ? pick.value : i.version;
+    if (!version) return toast('Pick the Minecraft version first.');
+    b.disabled = true; b.textContent = 'Copying';
+    const off = L.importer.onProgress(({ dir, text }) => { if (dir === i.dir) b.textContent = text.replace(/ \(.*\)$/, ''); });
+    try {
+      const r = await L.importer.run({ dir: i.dir, version });
+      await loadInstances();
+      await select(r.id);
+      b.textContent = 'Imported';
+      toast(`Imported ${r.name}`, true);
+    } catch (e) { toast(cleanErr(e)); b.disabled = false; b.textContent = 'Import'; }
+    if (typeof off === 'function') off();
+  };
+  row.appendChild(b);
+  return row;
+}
+$('#n-import').onclick = openImport;
+$('#import-close').onclick = () => { $('#import').hidden = true; };
+
+// ---- why the game stopped ----
+L.onCrash(r => {
+  $('#crash-title').textContent = r.title;
+  $('#crash-detail').textContent = r.detail || '';
+  $('#crash-detail').hidden = !r.detail;
+  $('#crash-fix').textContent = r.fix;
+  const file = r.crashFile || r.jvmFile;
+  $('#crash-report').hidden = !file;
+  $('#crash-report').onclick = () => L.diag.open(file);
+  $('#crash-copy').onclick = () => { navigator.clipboard.writeText(`${r.title}
+${r.detail || ''}
+${r.fix}`); toast('Copied', true); };
+  const box = $('#crash-mods'); box.innerHTML = '';
+  for (const m of [...(r.modIds || []), ...(r.mods || [])].slice(0, 4)) {
+    const b = document.createElement('button');
+    b.className = 'btn-2'; b.textContent = `Disable ${m}`;
+    b.onclick = async () => {
+      const f = await L.diag.disableMod(r.instanceId, m);
+      if (f) { b.disabled = true; b.textContent = `Disabled ${m}`; toast(`Disabled ${f}. Press Play to try again.`, true); }
+      else toast(`Could not find ${m} in the mods folder. It may be part of the Lemon pack.`);
+    };
+    box.appendChild(b);
+  }
+  $('#crash').hidden = false;
+});
+$('#crash-close').onclick = () => { $('#crash').hidden = true; };
 
 // ---- first-run setup ----
 let setupStep = 0;

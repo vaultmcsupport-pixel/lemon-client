@@ -5,7 +5,7 @@ import net.lemonclient.mod.Config;
 /** Anything with an on/off switch in the Right Shift menu. HUD modules extend HudModule. */
 public abstract class Module {
 	public enum Category {
-		HUD("HUD"), PVP("PvP"), UTILITY("Utility"), WORLD("World");
+		HUD("HUD"), PVP("PvP"), VISUAL("Visual"), UTILITY("Utility"), WORLD("World");
 		public final String label;
 		Category(String label) { this.label = label; }
 	}

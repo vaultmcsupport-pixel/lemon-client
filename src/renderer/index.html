@@ -150,6 +150,7 @@
               <button class="tab active" role="tab" data-type="mod">Mods</button>
               <button class="tab" role="tab" data-type="resourcepack">Resource packs</button>
               <button class="tab" role="tab" data-type="shader">Shaders</button>
+              <button class="tab" role="tab" data-type="modpack">Modpacks</button>
             </div>
             <div class="browse-filters">
               <input type="text" id="b-query" placeholder="Search Modrinth" aria-label="Search Modrinth" />
@@ -280,8 +281,35 @@
         <p class="hint" id="n-kind-hint"></p>
       </div>
       <div class="dialog-foot">
+        <button class="ghost import-link" id="n-import">Import from another launcher</button>
         <button class="ghost" id="n-cancel">Cancel</button>
         <button class="btn" id="n-create">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMPORT FROM ANOTHER LAUNCHER -->
+  <div class="modal" id="import" hidden>
+    <div class="dialog glass import" role="dialog" aria-labelledby="import-title">
+      <h2 id="import-title">Import from another launcher</h2>
+      <p class="setup-lead">Lemon copies mods, settings, worlds and resource packs. The other launcher is left untouched.</p>
+      <div class="import-list" id="import-list"></div>
+      <div class="dialog-foot"><button class="btn" id="import-close">Done</button></div>
+    </div>
+  </div>
+
+  <!-- WHY THE GAME STOPPED -->
+  <div class="modal" id="crash" hidden>
+    <div class="dialog glass crash" role="alertdialog" aria-labelledby="crash-title">
+      <div class="crash-eyebrow"><svg viewBox="0 0 16 16"><path d="M8 2.5 14 13H2z" /><path d="M8 6.5v3M8 11.2v.1" /></svg>Minecraft stopped</div>
+      <h2 id="crash-title"></h2>
+      <pre class="crash-detail" id="crash-detail"></pre>
+      <div class="crash-fix"><b>How to fix it</b><p id="crash-fix"></p></div>
+      <div class="crash-mods" id="crash-mods"></div>
+      <div class="dialog-foot">
+        <button class="ghost" id="crash-report">Open crash report</button>
+        <button class="ghost" id="crash-copy">Copy details</button>
+        <button class="btn" id="crash-close">Close</button>
       </div>
     </div>
   </div>

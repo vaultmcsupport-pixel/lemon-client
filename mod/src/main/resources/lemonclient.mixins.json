@@ -14,7 +14,13 @@
     "PostEffectProcessorAccessor",
     "PostEffectPassAccessor",
     "TtfGlyphUploadMixin",
-    "TitleScreenSwapMixin"
+    "TitleScreenSwapMixin",
+    "ShulkerTooltipMixin",
+    "VisualsGameRendererMixin",
+    "LowFireMixin",
+    "VignetteMixin",
+    "ClearWeatherMixin",
+    "ZoomMouseMixin"
   ],
   "injectors": {
     "defaultRequire": 1
