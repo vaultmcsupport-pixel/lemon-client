@@ -30,6 +30,7 @@ public final class Config {
 	public int accent = 0xFFFFD83D;
 	public boolean emoteThirdPerson = true;
 	public boolean emoteStopOnMove = true;
+	public int uiSound = 60;
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("lemonclient.json");

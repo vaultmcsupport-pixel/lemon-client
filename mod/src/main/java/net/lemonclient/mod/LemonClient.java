@@ -47,6 +47,7 @@ public final class LemonClient implements ClientModInitializer {
 		});
 
 		HudElementRegistry.addLast(id("hud"), Modules::render);
+		net.lemonclient.mod.render.WorldFx.init();
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (!featuresApplied && client.options != null) { featuresApplied = true; Modules.applyFeatures(); }
@@ -60,6 +61,7 @@ public final class LemonClient implements ClientModInitializer {
 			Emotes.tick(client);
 			net.lemonclient.mod.render.HitColorTexture.tick();
 			net.lemonclient.mod.render.SkyRenderer.tick(client);
+			net.lemonclient.mod.render.WorldFx.tick(client);
 		});
 	}
 

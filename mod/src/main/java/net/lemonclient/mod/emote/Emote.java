@@ -13,43 +13,55 @@ import net.minecraft.util.math.MathHelper;
  * Root values move the whole body: x/y in blocks, angles in radians around the hips.
  */
 public enum Emote {
-	TWERK("Twerk", "music", 4800, Perspective.THIRD_PERSON_BACK) {
+	TWERK("Twerk", "music", 6000, Perspective.THIRD_PERSON_BACK) {
 		@Override void pose(Pose p, float t) {
-			// Bent over at the hips, hands on the knees, and the hips pop up and back on the beat
-			// (4 a second). The legs are turned against the bend so the feet stay planted.
-			float in = Math.min(1, t / 0.35f);
-			float beat = t * 4f; // in time with the drum, every 5 ticks
-			float ph = beat - (float) Math.floor(beat);
-			float pop = ph < 0.35f ? ph / 0.35f : 1 - (ph - 0.35f) / 0.65f; // quick up, slower down
-			pop = pop * pop * (3 - 2 * pop);
-			float side = t > 2.2f ? MathHelper.sin(t * MathHelper.PI * 2.1f) : 0; // second half: hips go side to side too
-			float bend = (0.95f + 0.28f * pop) * in;
-			p.rootPitch = -bend;
-			p.rootY = (-0.16f + 0.05f * pop) * in;
-			p.rootRoll = 0.12f * side * in;
-			p.rootYaw = 0.10f * side * in;
-			p.rightLeg(-bend * 0.82f, 0.05f, 0.10f + 0.05f * side);
-			p.leftLeg(-bend * 0.82f, -0.05f, -0.10f + 0.05f * side);
-			p.rightArm(-bend * 0.72f, 0.1f, 0.22f);
-			p.leftArm(-bend * 0.72f, -0.1f, -0.22f);
-			p.head(-bend * 0.75f, 0.25f * MathHelper.sin(t * 2.1f), 0);
+			// Feet wide, a small lean (not bent double), hands on the knees, looking back over the
+			// shoulder. The hips do the work: a quick bounce, then a fast side to side shake, then
+			// both together with one hand up. Nothing moves forward and back, and the feet never move.
+			float in = Math.min(1, t / 0.3f);
+			float lean = 0.62f * in;
+			float bounce = 0, shake = 0;
+			float beat = t * 4.5f, ph = beat - (float) Math.floor(beat);
+			float hop = (float) Math.pow(1 - ph, 2.2); // sharp up on the beat, eases down
+			if (t < 2.0f) bounce = hop;
+			else if (t < 4.0f) shake = MathHelper.sin(t * MathHelper.TAU * 3.2f);
+			else { bounce = hop * 0.7f; shake = MathHelper.sin(t * MathHelper.TAU * 3.2f) * 0.8f; }
+			p.rootPitch = -(lean + 0.1f * bounce * in);
+			p.rootY = 0.07f * bounce * in;
+			p.rootYaw = 0.26f * shake * in;
+			p.rootRoll = 0.1f * shake * in;
+			// legs stay planted under the hips and a little apart
+			p.rightLeg(-(lean + 0.1f * bounce) * 0.82f, -0.26f * shake, 0.24f + 0.06f * shake);
+			p.leftLeg(-(lean + 0.1f * bounce) * 0.82f, -0.26f * shake, -0.24f + 0.06f * shake);
+			boolean wave = t >= 4.0f;
+			if (wave) p.rightArm(-2.75f, 0, 0.25f + 0.22f * MathHelper.sin(t * 9));
+			else p.rightArm(-lean * 0.55f - 0.25f, 0.35f, 0.12f);
+			p.leftArm(-lean * 0.55f - 0.25f, -0.35f, -0.12f);
+			p.head(-lean * 0.55f, 0.55f * in, 0.1f * shake);
 		}
 		@Override void tick(Fx fx, int tick) {
-			if (tick % 5 == 0) fx.particle(ParticleTypes.NOTE, fx.rand(-0.5f, 0.5f), 2.0, fx.rand(-0.3f, 0.3f), fx.rand(0, 1), 0, 0);
-			if (tick % 10 == 0) fx.sound(SoundEvents.BLOCK_NOTE_BLOCK_BASEDRUM.value(), 0.35f, 0.9f);
+			if (tick % 9 == 0) fx.particle(ParticleTypes.NOTE, fx.rand(-0.5f, 0.5f), 2.1, fx.rand(-0.3f, 0.3f), fx.rand(0, 1), 0, 0);
+			if (tick % 9 == 0) fx.sound(SoundEvents.BLOCK_NOTE_BLOCK_BASEDRUM.value(), 0.35f, 0.9f);
+			if (tick % 9 == 4) fx.sound(SoundEvents.BLOCK_NOTE_BLOCK_HAT.value(), 0.25f, 1.2f);
 		}
 	},
 	MAKE_IT_RAIN("Make It Rain", "banknote", 4500, Perspective.THIRD_PERSON_FRONT) {
 		@Override void pose(Pose p, float t) {
-			float flick = MathHelper.sin(t * 15);
-			p.rightArm(-1.55f + 0.45f * flick, -0.25f + 0.2f * flick, 0);
-			p.leftArm(-1.0f, 0.45f, 0);
-			p.head(0.15f, -0.2f, 0);
-			p.rootY = 0.03f * Math.abs(MathHelper.sin(t * 7.5f));
+			// The stack sits in the left hand at chest height; the right thumb flicks bills off the top,
+			// so the right hand keeps coming back to the stack.
+			float flick = (float) Math.pow(Math.max(0, MathHelper.sin(t * 12)), 3);
+			p.leftArm(-1.25f, 0.55f, 0);
+			p.rightArm(-1.2f - 0.55f * flick, 0.5f - 0.75f * flick, 0.15f * flick);
+			p.head(0.25f, 0.15f, 0);
+			p.rootY = 0.025f * Math.abs(MathHelper.sin(t * 6f));
+			p.rootYaw = 0.08f * MathHelper.sin(t * 2.2f);
 		}
+		@Override public Prop prop() { return Prop.STACK; }
 		@Override void tick(Fx fx, int tick) {
-			if (tick % 2 == 0) fx.bill(0.35, 1.35, 0.35);
-			if (tick % 6 == 0) fx.sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 0.5f, 1.4f + fx.rand(0, 0.3f));
+			// in time with the flick: 12 rad/s is one flick every ~10.5 ticks
+			float t = tick / 20f, s = MathHelper.sin(t * 12), next = MathHelper.sin((tick + 1) / 20f * 12);
+			if (s > 0.85f && next <= s) { fx.bill(0.05, 1.45, 0.55); fx.bill(0.15, 1.5, 0.5); }
+			if (tick % 6 == 0) fx.sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 0.45f, 1.4f + fx.rand(0, 0.3f));
 			if (tick == 0) fx.sound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 0.8f);
 		}
 	},
@@ -58,13 +70,13 @@ public enum Emote {
 			float s = t / 1.3f;
 			if (s < 0.15f) {
 				float c = s / 0.15f;
-				p.rootY = -0.2f * c;
+				p.sneak = true;
 				p.rightArm(0.7f * c, 0, 0.1f);
 				p.leftArm(0.7f * c, 0, -0.1f);
 			} else if (s < 0.82f) {
 				float a = (s - 0.15f) / 0.67f;
 				float spin = a * a * (3 - 2 * a);
-				p.rootY = 1.3f * MathHelper.sin(a * MathHelper.PI) - 0.2f * (1 - a);
+				p.rootY = 1.3f * MathHelper.sin(a * MathHelper.PI);
 				p.rootPitch = MathHelper.TAU * spin;
 				float tuck = MathHelper.sin(a * MathHelper.PI);
 				p.rightArm(-2.9f + 1.6f * tuck, 0, 0.25f);
@@ -73,7 +85,7 @@ public enum Emote {
 				p.leftLeg(-1.3f * tuck, 0, -0.05f);
 			} else {
 				float c = 1 - (s - 0.82f) / 0.18f;
-				p.rootY = -0.18f * c;
+				p.sneak = c > 0.4f;
 				p.rightArm(-0.4f * c, 0, 0.9f * c);
 				p.leftArm(-0.4f * c, 0, -0.9f * c);
 			}
@@ -161,18 +173,18 @@ public enum Emote {
 	},
 	MONEY_FAN("Money Fan", "hand-metal", 0, Perspective.THIRD_PERSON_FRONT) {
 		@Override void pose(Pose p, float t) {
-			float fan = MathHelper.sin(t * 9);
-			// fan held up in front of the chest, flicked side to side
-			p.rightArm(-1.2f + 0.06f * fan, -0.3f + 0.22f * fan, 0.05f);
-			p.leftArm(-0.35f, 0.2f, -0.55f);
-			p.head(0.1f, -0.25f + 0.08f * fan, 0.06f * fan);
-			p.rootYaw = -0.12f;
-			p.rootY = 0.02f * Math.abs(MathHelper.sin(t * 4.5f));
+			// Fan held up by the face and fanned with small wrist-like flicks; the other hand on the hip.
+			float fan = MathHelper.sin(t * 10);
+			p.rightArm(-1.95f, 0.55f + 0.1f * fan, -0.05f + 0.12f * fan);
+			p.leftArm(-0.2f, 0, -0.55f);
+			p.head(0.05f, -0.3f, 0.05f);
+			p.rootYaw = -0.15f;
+			p.rootRoll = 0.03f;
+			p.rootY = 0.015f * Math.abs(MathHelper.sin(t * 3f));
 		}
 		@Override public Prop prop() { return Prop.FAN; }
 		@Override void tick(Fx fx, int tick) {
-			if (tick % 7 == 0) fx.sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 0.35f, 1.6f + fx.rand(0, 0.2f));
-			if (tick % 14 == 5) fx.bill(0.3, 1.3, 0.35);
+			if (tick % 6 == 0) fx.sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 0.3f, 1.7f + fx.rand(0, 0.2f));
 			if (tick == 0) fx.sound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 0.9f);
 		}
 	},
@@ -261,7 +273,7 @@ public enum Emote {
 	abstract void pose(Pose p, float seconds);
 
 	/** Something the emote shows besides the player: held in the hand or standing in the world. */
-	public enum Prop { NONE, FAN, CAR, GUN, THRONE }
+	public enum Prop { NONE, FAN, STACK, CAR, GUN, THRONE }
 	public Prop prop() { return Prop.NONE; }
 
 	/** Called once per client tick while playing; tick counts from 0. */

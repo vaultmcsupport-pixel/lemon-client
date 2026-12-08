@@ -426,12 +426,12 @@
   "thirdperson_righthand": {
    "rotation": [
     0,
-    -90,
+    0,
     0
    ],
    "translation": [
     0,
-    1,
+    2.5,
     -1
    ],
    "scale": [

@@ -1,0 +1,66 @@
+{
+ "ui.click": {
+  "sounds": [
+   {
+    "name": "lemonclient:ui/click",
+    "stream": false
+   }
+  ]
+ },
+ "ui.hover": {
+  "sounds": [
+   {
+    "name": "lemonclient:ui/hover",
+    "stream": false
+   }
+  ]
+ },
+ "ui.on": {
+  "sounds": [
+   {
+    "name": "lemonclient:ui/on",
+    "stream": false
+   }
+  ]
+ },
+ "ui.off": {
+  "sounds": [
+   {
+    "name": "lemonclient:ui/off",
+    "stream": false
+   }
+  ]
+ },
+ "ui.select": {
+  "sounds": [
+   {
+    "name": "lemonclient:ui/select",
+    "stream": false
+   }
+  ]
+ },
+ "ui.back": {
+  "sounds": [
+   {
+    "name": "lemonclient:ui/back",
+    "stream": false
+   }
+  ]
+ },
+ "ui.open": {
+  "sounds": [
+   {
+    "name": "lemonclient:ui/open",
+    "stream": false
+   }
+  ]
+ },
+ "ui.close": {
+  "sounds": [
+   {
+    "name": "lemonclient:ui/close",
+    "stream": false
+   }
+  ]
+ }
+}

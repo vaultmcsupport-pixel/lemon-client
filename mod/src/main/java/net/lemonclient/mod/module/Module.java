@@ -46,6 +46,8 @@ public abstract class Module {
 	public int color() { var s = state(); return s.colorSet || s.color != 0xFFFFFFFF ? s.color : defaultColor(); }
 	/** Text for a slider value, for sliders that pick a named option. Null shows the number. */
 	public String display(Setting s, float v) { return null; }
+	/** A colour dot shown on a named option's chip, 0 for none. */
+	public int optionColor(Setting s, int option) { return 0; }
 
 	public float value(Setting s) {
 		var v = state().values;

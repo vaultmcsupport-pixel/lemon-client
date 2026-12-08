@@ -41,6 +41,19 @@ final class LyricsHud extends HudModule {
 
 	@Override protected boolean defaultBackground() { return false; }
 
+	public static final Setting STYLE = new Setting("style", "layout-grid", "Style", 0, 1, 1, 0, "");
+	@Override public java.util.List<Setting> settings() { return java.util.List.of(STYLE); }
+	@Override public String display(Setting st, float v) { return st == STYLE ? (v < 0.5f ? "Island" : "Scrolling") : null; }
+	private boolean island() { return value(STYLE) < 0.5f; }
+
+	// The island sits at the top centre until you move it.
+	private static final float IW = 680, IH = 92;
+	@Override public float x(int screenW) {
+		if (!island() || !defaultPosition()) return super.x(screenW);
+		return (screenW - Paint.unit() * IW / guiScale(MinecraftClient.getInstance())) / 2f;
+	}
+	@Override public float y(int screenH) { return island() && defaultPosition() ? 4 : super.y(screenH); }
+
 	private void poll() {
 		long now = System.currentTimeMillis();
 		if (now - checkedAt < 250) return;
@@ -77,8 +90,8 @@ final class LyricsHud extends HudModule {
 
 	private float guiScale(MinecraftClient mc) { return (float) mc.getWindow().getScaleFactor(); }
 
-	@Override public int width(MinecraftClient mc, boolean preview) { return visible(preview) ? Math.round(Paint.unit() * W / guiScale(mc)) : 0; }
-	@Override public int height(MinecraftClient mc, boolean preview) { return visible(preview) ? Math.round(Paint.unit() * H / guiScale(mc)) : 0; }
+	@Override public int width(MinecraftClient mc, boolean preview) { return visible(preview) ? Math.round(Paint.unit() * (island() ? IW : W) / guiScale(mc)) : 0; }
+	@Override public int height(MinecraftClient mc, boolean preview) { return visible(preview) ? Math.round(Paint.unit() * (island() ? IH : H) / guiScale(mc)) : 0; }
 
 	@Override
 	public void draw(DrawContext ctx, MinecraftClient mc, boolean preview) {
@@ -104,6 +117,7 @@ final class LyricsHud extends HudModule {
 			target = i + 1;
 			if (!playing) dim = 0.55f;
 		}
+		if (island()) { drawIsland(ctx, mc, preview, entries, Math.round(target), dim, now); return; }
 		String key = title + "\u0000" + artist + "\u0000" + entries.length;
 		long nanos = System.nanoTime();
 		if (!key.equals(trackKey)) { trackKey = key; scroll = target; trackAt = now; }
@@ -147,6 +161,89 @@ final class LyricsHud extends HudModule {
 			float a = (0.55f + 0.45f * focus) * edge * dim * fadeIn;
 			for (int r = 0; r < rows[i].length; r++)
 				line(p, rows[i][r], cx, cy - h / 2f + lh * (r + 0.5f), px, s.color, a, focus * edge * dim * fadeIn, s.shadow);
+		}
+		p.end();
+	}
+
+	// ---------- island ----------
+	private String isLine = "", isPrev = "", isSub = "";
+	private long isAt;
+	private float isW = -1, isV;
+	private long isNanos;
+
+	/**
+	 * A black pill at the top of the screen, like a phone's island: the sung line big, the next one
+	 * small under it, little bars that move while music plays. It springs to the width of the line,
+	 * and lines slide up and cross-fade when they change.
+	 */
+	private void drawIsland(DrawContext ctx, MinecraftClient mc, boolean preview, String[] entries, int cur, float dim, long now) {
+		String line, sub;
+		float progress = -1;
+		boolean lyrics = "lyrics".equals(state) && times.length > 0 && !(preview && !have);
+		if (lyrics) {
+			line = cur >= 0 && cur < entries.length ? entries[cur] : GAP;
+			sub = cur + 1 < entries.length ? entries[cur + 1] : "";
+			int i = cur - 1; // index in times
+			long t = pos + (playing ? now - at : 0) + (long) LEAD_MS;
+			if (i >= 0 && i + 1 < times.length) progress = Math.max(0, Math.min(1, (t - times[i]) / (float) Math.max(1, times[i + 1] - times[i])));
+		} else { line = entries[0]; sub = entries.length > 1 ? entries[1] : ""; }
+		if (!line.equals(isLine)) { isPrev = isLine; isLine = line; isAt = now; }
+		isSub = sub;
+
+		Config.ModuleState s = state();
+		float sc = Modules.scale(this);
+		Paint p = Paint.begin(ctx);
+		ctx.getMatrices().scale(1f / sc, 1f / sc);
+		float u = p.u * sc;
+		int big = Math.max(12, Math.min(Paint.FAMILY_MAX, Math.round(25 * u))), small = Math.max(9, Math.min(36, Math.round(15 * u)));
+		float boxW = IW * u, maxText = boxW - 110 * u;
+		String shown = p.fitPx(FAMILY, line, maxText, big), shownSub = p.fitPx("ui", sub, maxText, small);
+		float want = Math.max(Math.max(p.widthPx(FAMILY, shown, big), p.widthPx("ui", shownSub, small)) + 104 * u, 200 * u);
+		want = Math.min(want, boxW);
+
+		// a spring, a touch under-damped so the pill settles with a small give
+		long nanos = System.nanoTime();
+		float dt = isNanos == 0 ? 0 : Math.min(0.05f, (nanos - isNanos) / 1e9f);
+		isNanos = nanos;
+		if (isW < 0) isW = want;
+		isV += (want - isW) * 210 * dt;
+		isV *= (float) Math.exp(-20 * dt);
+		isW += isV * dt;
+
+		float h = (sub.isEmpty() ? 58 : IH - 8) * u, w = isW, x = (boxW - w) / 2f, y = 2 * u, r = h / 2f;
+		p.shadow(x, y, w, h, r, 18 * u, 90);
+		p.panel(x, y, w, h, r, Ui.alpha(0xF5050506, dim < 1 ? 0.85f : 1f), 0x1CFFFFFF);
+
+		// bars on the left, moving with the music
+		int accent = Config.get.accent | 0xFF000000;
+		float bx = x + 22 * u, bcy = y + h / 2f, bw = 3 * u;
+		for (int i = 0; i < 4; i++) {
+			float t = now / 1000f;
+			float amp = playing ? 0.35f + 0.65f * (float) Math.abs(Math.sin(t * (5.1 + i * 1.7) + i * 1.3) * Math.sin(t * (2.3 + i * 0.9))) : 0.18f;
+			float bh = (5 + 13 * amp) * u;
+			p.rect(bx + i * (bw + 2.5f * u), bcy - bh / 2f, bw, bh, bw / 2f, Ui.alpha(accent, playing ? 1 : 0.5f));
+		}
+
+		// the line: the old one slides up and fades, the new one rises in
+		float tx = x + 56 * u, textW = w - 80 * u;
+		float k = Ui.easeOut((now - isAt) / 260f);
+		float lineCy = sub.isEmpty() ? y + h / 2f : y + h * 0.40f;
+		float slide = 10 * u;
+		int col = s.color | 0xFF000000;
+		if (k < 1 && !isPrev.isEmpty()) {
+			String old = p.fitPx(FAMILY, isPrev, textW, big);
+			p.textMidPx(FAMILY, old, tx, lineCy - slide * k, big, Ui.alpha(col, (1 - k) * (1 - k) * dim));
+		}
+		if (s.shadow && k > 0.3f) GlowText.draw(p.ctx, FONT_FILE, shown, tx + p.widthPx(FAMILY, shown, big) / 2f, lineCy, big, 0.5f, accent, 0.16f * k * dim);
+		p.textMidPx(FAMILY, p.fitPx(FAMILY, shown, textW, big), tx, lineCy + slide * (1 - k), big, Ui.alpha(col, k * dim));
+		if (!sub.isEmpty())
+			p.textMidPx("ui", p.fitPx("ui", shownSub, textW, small), tx, y + h * 0.72f + slide * 0.5f * (1 - k), small, Ui.alpha(0xFF9A9AA2, (0.4f + 0.6f * k) * dim));
+
+		// how far through the line we are, as a hairline along the bottom
+		if (progress >= 0) {
+			float px1 = x + r, pw = (w - r * 2);
+			p.rect(px1, y + h - 3 * u, pw, 1.5f * u, 0, 0x14FFFFFF);
+			p.rect(px1, y + h - 3 * u, pw * progress, 1.5f * u, 0, Ui.alpha(accent, 0.8f * dim));
 		}
 		p.end();
 	}

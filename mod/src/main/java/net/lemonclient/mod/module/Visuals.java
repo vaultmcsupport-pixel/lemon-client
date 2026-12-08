@@ -17,6 +17,9 @@ public final class Visuals {
 	public static HitColor HIT_COLOR;
 	public static Outline OUTLINE;
 	public static CustomSky SKY;
+	public static Trail TRAIL;
+	public static Landing LANDING;
+	public static Ambient AMBIENT;
 
 	static void init(java.util.function.Function<Module, Module> add) {
 		ZOOM = (Zoom) add.apply(new Zoom());
@@ -28,6 +31,9 @@ public final class Visuals {
 		HIT_COLOR = (HitColor) add.apply(new HitColor());
 		OUTLINE = (Outline) add.apply(new Outline());
 		SKY = (CustomSky) add.apply(new CustomSky());
+		TRAIL = (Trail) add.apply(new Trail());
+		LANDING = (Landing) add.apply(new Landing());
+		AMBIENT = (Ambient) add.apply(new Ambient());
 		CLEAR_WEATHER = add.apply(new Module("clearweather", "Clear weather", "Hides rain, snow and storm darkness on your screen only", "sparkles", Module.Category.VISUAL, false) {});
 		SHULKER_PREVIEW = add.apply(new Module("shulkerpreview", "Shulker preview", "Shows what is inside a shulker box when you hover it", "box", Module.Category.UTILITY, true) {});
 	}
@@ -183,6 +189,85 @@ public final class Visuals {
 			if (s == STYLE) return NAMES[Math.max(0, Math.min(NAMES.length - 1, Math.round(v)))];
 			if (s == THUNDER) return v >= 0.5f ? "On" : "Off";
 			if (s == MENU) return v >= 0.5f ? "Sky" : "Panorama";
+			return null;
+		}
+
+		private static final int[] DOTS = { 0xFF7A3FD1, 0xFFC0281E, 0xFF5B6A80, 0xFFE8EEF4, 0xFFFF9A5C, 0xFF3CE0A0, 0xFF1A1020, 0xFF4A3A9A };
+		@Override public int optionColor(Setting s, int i) { return s == STYLE && i < DOTS.length ? DOTS[i] : 0; }
+	}
+
+	/** Effects with a colour theme: two-colour gradients, rainbow, or the colour picker. */
+	public abstract static class FxModule extends Module {
+		public static final String[] THEMES = { "Lemon", "Violet", "Ice", "Rose", "Mint", "Sunset", "Rainbow", "Custom" };
+		private static final int[][] GRAD = {
+			{ 0xFFFFD21F, 0xFFFFF29A }, { 0xFF9B5CFF, 0xFFD6B8FF }, { 0xFF38B8FF, 0xFFB5E6FF }, { 0xFFFF3D8F, 0xFFFFADD0 },
+			{ 0xFF22E58C, 0xFFAEFFD9 }, { 0xFFFF5A1F, 0xFFFFC23D },
+		};
+		public final Setting theme;
+		FxModule(String id, String name, String desc, String icon, int defTheme) {
+			super(id, name, desc, icon, Module.Category.VISUAL, false);
+			theme = new Setting("theme", "palette", "Colour", 0, THEMES.length - 1, 1, defTheme, "");
+		}
+		@Override public boolean hasColor() { return Math.round(value(theme)) == THEMES.length - 1; }
+		@Override protected int defaultColor() { return 0xFFFFE14D; }
+		/** Colour at a point 0..1 along the effect. */
+		public int colorAt(float t) {
+			int th = Math.round(value(theme));
+			if (th == 6) {
+				float h = (t * 0.6f + (net.minecraft.util.Util.getMeasuringTimeMs() % 6000) / 6000f) % 1f;
+				return 0xFF000000 | java.awt.Color.HSBtoRGB(h, 0.8f, 1f) & 0xFFFFFF;
+			}
+			if (th >= GRAD.length) return net.lemonclient.mod.ui.Ui.mix(color(), 0xFFFFFFFF, t * 0.5f);
+			return net.lemonclient.mod.ui.Ui.mix(GRAD[th][0], GRAD[th][1], t);
+		}
+		@Override public int optionColor(Setting s, int i) {
+			if (s != theme) return 0;
+			if (i < GRAD.length) return GRAD[i][0];
+			return i == 6 ? 0xFFFF5AC8 : color();
+		}
+		String themeName(float v) { return THEMES[Math.max(0, Math.min(THEMES.length - 1, Math.round(v)))]; }
+	}
+
+	/** A glowing trail that follows you. Drawn by render/WorldFx. */
+	public static final class Trail extends FxModule {
+		public static final Setting STYLE = new Setting("style", "sparkles", "Style", 0, 3, 1, 0, "");
+		public static final Setting LENGTH = new Setting("length", "ruler", "Length", 2, 30, 1, 12, "");
+		public static final Setting WIDTH = new Setting("width", "move-horizontal", "Width", 5, 60, 1, 28, "");
+		static final String[] NAMES = { "Wisp", "Streak", "Helix", "Sparkles" };
+		Trail() { super("trail", "Trail", "A glowing trail behind you: wisp, streak, helix or sparkles", "sparkles", 1); }
+		@Override public List<Setting> settings() { return List.of(STYLE, theme, LENGTH, WIDTH); }
+		@Override public String display(Setting s, float v) {
+			if (s == STYLE) return NAMES[Math.max(0, Math.min(NAMES.length - 1, Math.round(v)))];
+			if (s == theme) return themeName(v);
+			if (s == LENGTH) return String.format("%.1fs", v / 10f);
+			return null;
+		}
+	}
+
+	/** A mark on the ground where you land. */
+	public static final class Landing extends FxModule {
+		public static final Setting STYLE = new Setting("style", "footprints", "Style", 0, 3, 1, 0, "");
+		public static final Setting SIZE = new Setting("size", "move", "Size", 40, 200, 10, 100, "%");
+		public static final Setting MIN_FALL = new Setting("minfall", "activity", "Smallest fall", 0, 10, 0.5f, 1, " blocks");
+		static final String[] NAMES = { "Squares", "Ring", "Cracks", "Shockwave" };
+		Landing() { super("landing", "Landing effect", "A glowing mark where you land: squares, ring, cracks or shockwave", "footprints", 1); }
+		@Override public List<Setting> settings() { return List.of(STYLE, theme, SIZE, MIN_FALL); }
+		@Override public String display(Setting s, float v) {
+			if (s == STYLE) return NAMES[Math.max(0, Math.min(NAMES.length - 1, Math.round(v)))];
+			if (s == theme) return themeName(v);
+			return null;
+		}
+	}
+
+	/** Particles drifting in the air around you. */
+	public static final class Ambient extends Module {
+		public static final Setting STYLE = new Setting("style", "sparkles", "Style", 0, 3, 1, 0, "");
+		public static final Setting DENSITY = new Setting("density", "layers", "Amount", 10, 100, 5, 50, "%");
+		static final String[] NAMES = { "Stars", "Snow", "Fireflies", "Embers" };
+		Ambient() { super("ambient", "Ambient particles", "Stars, snow, fireflies or embers floating around you", "sparkles", Module.Category.VISUAL, false); }
+		@Override public List<Setting> settings() { return List.of(STYLE, DENSITY); }
+		@Override public String display(Setting s, float v) {
+			if (s == STYLE) return NAMES[Math.max(0, Math.min(NAMES.length - 1, Math.round(v)))];
 			return null;
 		}
 	}
