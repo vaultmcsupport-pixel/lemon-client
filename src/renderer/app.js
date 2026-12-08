@@ -951,7 +951,7 @@ function applyUI() {
   root.style.setProperty('--side-a', String(ui.side / 100));
   root.style.setProperty('--blur', `${ui.blur}px`);
   $$('.page').forEach(p => { p.style.animationName = ui.pageAnim ? '' : 'none'; });
-  $('#ui-scale').value = ui.scale; $('#ui-scale-v').textContent = ui.scale + '%';
+  seg($('#ui-scale'), String(ui.scale), v => setScale(Number(v)));
   $('#ui-solid').checked = ui.solid;
   $('#ui-motion').checked = ui.motion;
   $('#ui-reduced').checked = ui.reduced;
@@ -963,13 +963,29 @@ function applyUI() {
   seg($('#ui-bg'), ui.bg, v => { setUI({ bg: v }); loadBackdrop(); });
 }
 let uiTimer;
+const SCALES = [80, 90, 100, 110, 120, 130];
+const snapScale = n => SCALES.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a, 100);
+// Changes the UI scale without the clicked control jumping away: the page is scrolled
+// afterwards so the control sits at the same height on screen as before.
+function setScale(v) {
+  const el = $('#ui-scale');
+  const scroller = el.closest('.page') && [...function* () { for (let n = el.parentElement; n; n = n.parentElement) yield n; }()].find(n => n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY));
+  const before = el.getBoundingClientRect().top;
+  setUI({ scale: v });
+  if (!scroller) return;
+  for (let i = 0; i < 3; i++) {
+    const off = el.getBoundingClientRect().top - before;
+    if (Math.abs(off) < 1) break;
+    scroller.scrollTop += off / (v / 100);
+  }
+}
 function setUI(patch, persist = true) {
   ui = { ...ui, ...patch };
   applyUI();
   if (persist) { clearTimeout(uiTimer); uiTimer = setTimeout(() => L.settings.set({ ui }), 250); }
 }
 const bindRange = (id, key, num = Number) => { $(id).oninput = () => setUI({ [key]: num($(id).value) }); };
-bindRange('#ui-scale', 'scale'); bindRange('#ui-speed', 'speed'); bindRange('#ui-panel', 'panel'); bindRange('#ui-side', 'side'); bindRange('#ui-blur', 'blur');
+bindRange('#ui-speed', 'speed'); bindRange('#ui-panel', 'panel'); bindRange('#ui-side', 'side'); bindRange('#ui-blur', 'blur');
 const bindSwitch = (id, key) => { $(id).onchange = () => setUI({ [key]: $(id).checked }); };
 bindSwitch('#ui-solid', 'solid'); bindSwitch('#ui-motion', 'motion'); bindSwitch('#ui-reduced', 'reduced'); bindSwitch('#ui-pageanim', 'pageAnim');
 $('#theme-reset').onclick = () => { saveTheme(DEFAULT_THEME.bg, DEFAULT_THEME.accent); setUI({ ...UI_DEFAULTS }); loadBackdrop(); };
@@ -1041,7 +1057,7 @@ async function loadBackdrop() {
 (async () => {
   settings = await L.settings.get();
   applyTheme(settings.themeBg, settings.accent);
-  ui = { ...UI_DEFAULTS, ...(settings.ui || {}) };
+  ui = { ...UI_DEFAULTS, ...(settings.ui || {}) }; ui.scale = snapScale(ui.scale);
   // Move people off the old frosted-slab opacity onto the glass defaults once.
   if ((settings.ui || {}).glass !== UI_DEFAULTS.glass) {
     ui = { ...ui, panel: UI_DEFAULTS.panel, side: UI_DEFAULTS.side, blur: UI_DEFAULTS.blur, glass: UI_DEFAULTS.glass };

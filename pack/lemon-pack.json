@@ -1,6 +1,6 @@
 {
   "name": "Lemon's Official Modpack",
-  "revision": 4,
+  "revision": 5,
   "recommendedVersion": "1.21.11",
   "notes": "Mods are referenced by Modrinth project id and downloaded from Modrinth at launch. Nothing is re-hosted. group: core = every Fabric instance (unless performance is switched off), pack = Official Modpack instances only. feature: user can switch it off per instance.",
   "mods": [
@@ -127,24 +127,6 @@
       }
     },
     {
-      "id": "AghHBZC5",
-      "name": "Armor HUD",
-      "group": "pack",
-      "feature": "hud",
-      "pins": {
-        "1.21.11": "3.5.0+1.21.11-fabric"
-      }
-    },
-    {
-      "id": "x02cBj9Y",
-      "name": "Status Effect Bars",
-      "group": "pack",
-      "feature": "hud",
-      "pins": {
-        "1.21.11": "1.0.10"
-      }
-    },
-    {
       "id": "tEcWzCZz",
       "name": "Held Item Info",
       "group": "pack",
@@ -178,6 +160,14 @@
       }
     },
     {
+      "id": "g4pR0Fmy",
+      "name": "Freelook",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "1.2.8"
+      }
+    },
+    {
       "id": "aC3cM3Vq",
       "name": "Mouse Tweaks",
       "group": "pack",
@@ -193,8 +183,8 @@
       "default": true
     },
     "hud": {
-      "label": "HUD extras",
-      "description": "Armor, effect bars and held item info on screen",
+      "label": "Held item info",
+      "description": "Enchantments and details of the item you switch to",
       "default": true
     }
   }
