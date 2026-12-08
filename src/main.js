@@ -482,7 +482,7 @@ ipcMain.handle('game:launch', async (_e, instanceId, world) => {
       memory: { max: `${maxMB}M`, min: `${Math.min(store.get('minRamMB'), maxMB)}M` },
       // Detached so the game keeps running when the launcher closes or updates. Only for javaw:
       // a detached java.exe (a custom Java path) would open a console window.
-      overrides: { detached: /javaw(\.exe)?$/i.test(String(javaPath)), gameDirectory: dir, maxSockets: store.get('downloads') || 6 },
+      overrides: { detached: /javaw(\.exe)?$/i.test(String(javaPath)), gameDirectory: dir, cwd: dir, maxSockets: store.get('downloads') || 6 },
     };
     const jvmArgs = splitArgs(S.java ? S.java.args : store.get('jvmArgs'));
     if (jvmArgs.length) opts.customArgs = jvmArgs;
