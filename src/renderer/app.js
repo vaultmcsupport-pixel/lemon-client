@@ -45,6 +45,7 @@ function show(page, push = true) {
   $('#main').scrollTop = 0;
   if (page === 'home') renderHome();
   if (page === 'instances') { if (push) detailId = null; renderInstancesPage(); }
+  renderNavSub();
   if (page === 'browse') enterBrowse();
 }
 $$('.nav').forEach(btn => { btn.onclick = () => show(btn.dataset.page); });
@@ -134,14 +135,42 @@ function instCard(inst, onClick) {
 function newCard() {
   const b = document.createElement('button');
   b.className = 'inst-card new';
-  b.textContent = 'New instance';
+  b.innerHTML = '<span class="plus"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg></span><span>New instance</span>';
   b.onclick = openNew;
   return b;
 }
 async function loadInstances() {
   instances = await L.instances.list();
   if (!instances.find(i => i.id === current)) current = settings.instance && instances.find(i => i.id === settings.instance) ? settings.instance : instances[0]?.id || null;
+  renderNavSub();
 }
+
+// Sidebar: the arrow next to Instances folds the instance list in and out.
+function openInstance(id) {
+  detailId = id; dTab = 'content';
+  show('instances');
+  detailId = id;
+  renderInstancesPage();
+}
+function renderNavSub() {
+  const box = $('#nav-sub');
+  const open = !!ui.navInst;
+  box.hidden = !open;
+  $('#inst-toggle').setAttribute('aria-expanded', String(open));
+  $('#inst-toggle').classList.toggle('open', open);
+  box.innerHTML = '';
+  for (const i of instances) {
+    const b = document.createElement('button');
+    b.className = 'sub-item' + (i.id === detailId && $('#page-instances').classList.contains('active') ? ' active' : '') + (i.id === current ? ' cur' : '');
+    const t = tile(i); t.classList.add('xs');
+    const n = document.createElement('span'); n.textContent = i.name;
+    b.append(t, n);
+    b.title = instSub(i);
+    b.onclick = () => openInstance(i.id);
+    box.appendChild(b);
+  }
+}
+$('#inst-toggle').onclick = () => { setUI({ navInst: !ui.navInst }); renderNavSub(); };
 async function select(id) {
   current = id;
   settings = { ...settings, ...(await L.settings.set({ instance: id })) };
@@ -198,7 +227,7 @@ async function renderHome() {
   }
   $('#inv-count').textContent = invList.length ? `${invList.length} items` : '';
 }
-$('#hero-manage').onclick = () => { detailId = current; show('instances'); detailId = current; renderInstancesPage(); };
+$('#hero-manage').onclick = () => openInstance(current);
 $('#home-new').onclick = openNew;
 
 // ---- instances page ----
@@ -210,11 +239,12 @@ function renderInstancesPage() {
   if (!inst) {
     const g = $('#inst-grid');
     g.innerHTML = '';
-    instances.forEach(i => g.appendChild(instCard(i, x => { detailId = x.id; renderInstancesPage(); })));
+    instances.forEach(i => g.appendChild(instCard(i, x => openInstance(x.id))));
     g.appendChild(newCard());
     return;
   }
   renderDetail(inst);
+  renderNavSub();
 }
 
 function fillVersions(sel, keep, snaps) {
@@ -245,53 +275,73 @@ async function patchInst(id, patch) {
   } catch (e) { toast(cleanErr(e)); }
 }
 
+let dTab = 'content';
+$$('#d-tabs .tab').forEach(t => { t.onclick = () => { dTab = t.dataset.tab; paintTabs(); }; });
+function paintTabs() {
+  $$('#d-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === dTab));
+  $$('.d-pane').forEach(p => { p.hidden = p.dataset.pane !== dTab; });
+}
+
 async function renderDetail(inst) {
+  paintTabs();
   const t = $('#d-tile'); t.replaceWith(Object.assign(tile(inst, true), { id: 'd-tile' }));
+  $('#d-eyebrow').textContent = inst.pack ? 'Recommended by Lemon Client' : inst.id === current ? 'Selected instance' : 'Instance';
   const name = $('#d-name');
   if (document.activeElement !== name) name.value = inst.name;
   name.onchange = () => { const v = name.value.trim(); if (v) patchInst(inst.id, { name: v }); };
   const chips = $('#d-chips'); chips.innerHTML = '';
-  const c = document.createElement('span'); c.className = 'chip'; c.textContent = instSub(inst); chips.appendChild(c);
-  if (inst.pack) { const p = document.createElement('span'); p.className = 'chip accent'; p.textContent = "Lemon's Official Modpack"; chips.appendChild(p); }
-
-  fillVersions($('#d-version'), inst.version, true);
-  $('#d-version').onchange = () => patchInst(inst.id, { version: $('#d-version').value });
-
-  $('#d-loader-row').hidden = !!inst.pack;
-  seg($('#d-loader'), inst.loader, v => patchInst(inst.id, { loader: v }));
-
   const fabric = inst.loader === 'fabric';
-  $$('#d-graphics button').forEach(b => { b.disabled = !fabric; });
-  seg($('#d-graphics'), fabric ? inst.graphics : '', v => patchInst(inst.id, { graphics: v }));
-  $('#d-gfx-desc').textContent = !fabric
-    ? 'Switch the loader to Fabric to choose the renderer'
-    : inst.graphics === 'vulkan'
-      ? 'VulkanMod renders with Vulkan. Often much faster, but Iris shaders and some visual mods are off'
-      : 'Sodium on OpenGL. Works with every mod and with Iris shaders';
-  $('#d-perf').checked = inst.performance !== false;
-  $('#d-perf').disabled = !fabric;
-  $('#d-perf').onchange = () => patchInst(inst.id, { performance: $('#d-perf').checked });
+  const add = (txt, cls = '') => { const c = document.createElement('span'); c.className = 'chip ' + cls; c.textContent = txt; chips.appendChild(c); };
+  add(`Minecraft ${inst.version}`);
+  add(fabric ? 'Fabric' : 'Vanilla');
+  if (fabric) add(gfxName(inst.graphics), inst.graphics === 'vulkan' ? 'accent' : '');
+  if (inst.lastPlayed) add('Played ' + new Date(inst.lastPlayed).toLocaleDateString());
 
+  // Features
+  $$('#d-graphics .gfx-card').forEach(c => {
+    const on = fabric && (inst.graphics || 'opengl') === c.dataset.v;
+    c.classList.toggle('on', on);
+    c.disabled = !fabric;
+    c.onclick = () => { if (fabric && !on) patchInst(inst.id, { graphics: c.dataset.v }); };
+  });
+  $('#d-graphics').hidden = !fabric;
+  $('#d-graphics').previousElementSibling.hidden = !fabric;
+  $('#d-feat-empty').hidden = fabric;
   $('#d-pack-group').hidden = !inst.pack;
   if (inst.pack && packInfo) {
     $('#d-pack-rev').textContent = `Revision ${packInfo.revision}, updates on every launch`;
     const box = $('#d-features'); box.innerHTML = '';
     for (const [key, f] of Object.entries(packInfo.features || {})) {
-      const row = document.createElement('div');
-      row.className = 'srow';
-      row.innerHTML = '<svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5" /></svg><div><b></b><p></p></div><label class="switch"><input type="checkbox" /><i></i></label>';
-      row.querySelector('b').textContent = f.label;
-      row.querySelector('p').textContent = f.description + (key === 'shaders' && inst.graphics === 'vulkan' ? '. Not available on Vulkan' : '');
-      const cb = row.querySelector('input');
-      cb.checked = inst.features?.[key] !== false;
-      cb.disabled = key === 'shaders' && inst.graphics === 'vulkan';
-      cb.onchange = () => patchInst(inst.id, { features: { ...(inst.features || {}), [key]: cb.checked } });
-      box.appendChild(row);
+      const blocked = key === 'shaders' && inst.graphics === 'vulkan';
+      const on = !blocked && inst.features?.[key] !== false;
+      const card = document.createElement('button');
+      card.className = 'feat glass' + (on ? ' on' : '');
+      card.disabled = blocked;
+      card.setAttribute('aria-pressed', String(on));
+      card.innerHTML = '<div class="feat-top"><b></b><span class="switch"><i></i></span></div><p></p>';
+      card.querySelector('b').textContent = f.label;
+      card.querySelector('p').textContent = blocked ? 'Not available on Vulkan' : f.description;
+      card.onclick = () => patchInst(inst.id, { features: { ...(inst.features || {}), [key]: !on } });
+      box.appendChild(card);
     }
   }
 
+  // Options
+  fillVersions($('#d-version'), inst.version, true);
+  $('#d-version').onchange = () => patchInst(inst.id, { version: $('#d-version').value });
+  $('#d-loader-row').hidden = !!inst.pack;
+  seg($('#d-loader'), inst.loader, v => patchInst(inst.id, { loader: v }));
+  $('#d-perf').checked = inst.performance !== false;
+  $('#d-perf').disabled = !fabric;
+  $('#d-perf').onchange = () => patchInst(inst.id, { performance: $('#d-perf').checked });
+  $('#d-delete-desc').textContent = inst.dir ? 'Removes it from Lemon Client. The folder and worlds stay on disk' : 'Removes its worlds, mods and settings';
+
+  // Content
   const list = await L.modrinth.installedList(inst.id);
   if (detailId !== inst.id) return;
+  $('#d-count').textContent = list.length ? String(list.length) : '';
+  const lemon = list.filter(x => x.pack).length;
+  $('#d-content-hint').textContent = !list.length ? '' : lemon ? `${list.length - lemon} added by you, ${lemon} managed by Lemon Client` : `${list.length} added by you`;
   const box = $('#d-content'); box.innerHTML = '';
   if (!list.length) box.innerHTML = `<div class="empty">${fabric ? 'Nothing yet. Lemon mods download when you first press Play' : 'Nothing installed'}</div>`;
   for (const it of list) {
@@ -320,11 +370,11 @@ $('#d-delete').onclick = async () => {
   const btn = $('#d-delete');
   if (btn.dataset.armed !== '1') {
     btn.dataset.armed = '1';
-    btn.textContent = inst.dir ? 'Click again to remove from list' : 'Click again to delete worlds and mods';
-    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Delete instance'; }, 4000);
+    btn.textContent = 'Click again to confirm';
+    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Delete'; }, 4000);
     return;
   }
-  btn.dataset.armed = ''; btn.textContent = 'Delete instance';
+  btn.dataset.armed = ''; btn.textContent = 'Delete';
   try {
     await L.instances.remove(inst.id);
     settings = await L.settings.get();
@@ -370,10 +420,7 @@ $('#n-create').onclick = async () => {
     closeNew();
     await loadInstances();
     await select(inst.id);
-    detailId = inst.id;
-    show('instances', true);
-    detailId = inst.id;
-    renderInstancesPage();
+    openInstance(inst.id);
     toast(`Created ${inst.name}`, true);
   } catch (e) { toast(cleanErr(e)); }
 };
@@ -383,7 +430,7 @@ function setBusy(b) {
   busy = b;
   $('#play').disabled = b;
   $('#d-play').disabled = b;
-  $('#play').textContent = b ? 'Launching' : 'Play';
+  $('#play-label').textContent = b ? 'Launching' : 'Play';
 }
 function setStatus(text) { $('#status-text').textContent = text; }
 function setProgress(cur, total) {
@@ -416,7 +463,7 @@ $('#play').onclick = play;
 L.onStatus(({ stage, text }) => {
   setStatus(text);
   if (stage === 'started' || stage === 'running') {
-    $('#play').textContent = 'Playing';
+    $('#play-label').textContent = 'Playing';
     $('#bar').classList.remove('indeterminate');
     $('#bar').style.width = '100%';
     $('#progress-pct').textContent = '';
@@ -451,8 +498,8 @@ $('#java').onchange = () => save({ javaPath: $('#java').value.trim() });
 $('#close-on-launch').onchange = () => save({ closeOnLaunch: $('#close-on-launch').checked });
 
 // ---- browse (Modrinth) ----
-const B = { type: 'mod', offset: 0, total: 0, loading: false, done: false, gen: 0, installed: new Set(), target: null, started: false };
-const PAGE = 50;
+const B = { type: 'mod', page: 0, total: 0, gen: 0, installed: new Set(), target: null, started: false };
+const PAGE = 20;
 const fmt = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n));
 const targetInst = () => instances.find(i => i.id === B.target) || instances.find(i => i.id === current);
 
@@ -472,7 +519,8 @@ async function refreshInstalledSet() { const t = targetInst(); B.installed = new
 function itemEl(h) {
   const el = document.createElement('div');
   el.className = 'item';
-  el.innerHTML = '<div class="slot"><div class="noicon"></div></div><div class="info"><div class="t"></div><div class="d"></div></div><div class="dl"></div><button class="btn-2 act"></button>';
+  el.innerHTML = '<div class="slot"><div class="noicon"></div></div><div class="info"><div class="t"></div><div class="d"></div><div class="ver" hidden></div></div><div class="dl"></div><div class="act-group"><button class="btn-2 act"></button><button class="btn-2 ver-btn" aria-label="Choose version" title="Choose version"><svg viewBox="0 0 16 16"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" /></svg></button></div>';
+  let chosen = null; // { id, number } or null for the newest release
   if (h.icon) {
     const img = document.createElement('img');
     img.src = h.icon; img.alt = ''; img.loading = 'lazy';
@@ -485,7 +533,18 @@ function itemEl(h) {
   el.querySelector('.d').textContent = h.description;
   el.querySelector('.dl').textContent = fmt(h.downloads);
   el.querySelector('.dl').title = h.downloads.toLocaleString() + ' downloads';
-  const btn = el.querySelector('button');
+  const btn = el.querySelector('.act');
+  const verLine = el.querySelector('.ver');
+  el.querySelector('.ver-btn').onclick = e => {
+    e.stopPropagation();
+    const inst = targetInst();
+    if (!inst) return toast('Create an instance first.');
+    openVersionMenu(e.currentTarget, h, inst, chosen, v => {
+      chosen = v;
+      verLine.hidden = !v;
+      verLine.textContent = v ? `Version ${v.number}` : '';
+    });
+  };
   const paint = () => {
     const on = B.installed.has(h.id);
     btn.textContent = on ? 'Installed' : 'Install';
@@ -504,7 +563,7 @@ function itemEl(h) {
         B.installed.delete(h.id);
       } else {
         btn.textContent = 'Installing';
-        const ids = await L.modrinth.install({ projectId: h.id, type: B.type, instanceId: inst.id });
+        const ids = await L.modrinth.install({ projectId: h.id, type: B.type, instanceId: inst.id, versionId: chosen?.id });
         ids.forEach(id => B.installed.add(id));
         const extra = ids.length - 1;
         toast(`Installed ${h.title} into ${inst.name}${extra > 0 ? ` plus ${extra} required mod${extra > 1 ? 's' : ''}` : ''}`, true);
@@ -525,49 +584,115 @@ function updateHint() {
     B.type === 'shader' ? 'Shaders need Iris, which Lemon\'s Official Modpack includes' : '';
 }
 
-async function loadMore() {
-  if (B.loading || B.done || !B.started) return;
-  B.loading = true;
-  const gen = B.gen;
-  $('#b-more').textContent = '';
+async function loadPage(page) {
+  B.page = page;
+  const gen = ++B.gen;
   const box = $('#b-results');
-  const skels = [];
-  for (let i = 0; i < (B.offset ? 3 : 8); i++) {
+  box.innerHTML = '';
+  $('#b-more').textContent = '';
+  $('#b-pager').innerHTML = '';
+  for (let i = 0; i < 8; i++) {
     const sk = document.createElement('div');
     sk.className = 'item skeleton';
     sk.innerHTML = '<div class="slot"><div class="noicon"></div></div><div class="info"><div class="bar-s w1"></div><div class="bar-s w2"></div></div>';
-    skels.push(sk); box.appendChild(sk);
+    box.appendChild(sk);
   }
+  $('#main').scrollTop = 0;
   try {
     const inst = targetInst();
     const r = await L.modrinth.search({
       type: B.type, query: $('#b-query').value.trim(), sort: $('#b-sort').value,
       gameVersion: inst?.version, loader: B.type === 'mod' ? 'fabric' : undefined,
-      offset: B.offset, limit: PAGE,
+      offset: page * PAGE, limit: PAGE,
     });
-    skels.forEach(x => x.remove());
     if (gen !== B.gen) return;
+    box.innerHTML = '';
     B.total = r.total;
-    B.offset += r.hits.length;
     r.hits.forEach(h => box.appendChild(itemEl(h)));
     $('#b-count').textContent = `${B.total.toLocaleString()} results${inst ? ` for ${inst.version}` : ''}`;
-    B.done = r.hits.length === 0 || B.offset >= B.total;
-    $('#b-more').textContent = B.done ? (B.total ? 'End of results' : 'Nothing found') : '';
+    if (!r.hits.length) $('#b-more').textContent = 'Nothing found';
+    renderPager();
   } catch (e) {
-    skels.forEach(x => x.remove());
-    if (gen === B.gen) $('#b-more').textContent = 'Could not reach Modrinth: ' + cleanErr(e);
-  } finally {
-    if (gen === B.gen) B.loading = false;
+    if (gen !== B.gen) return;
+    box.innerHTML = '';
+    $('#b-more').textContent = 'Could not reach Modrinth: ' + cleanErr(e);
   }
 }
+
+// < 1 2 3 ... 98 >   Modrinth serves at most 10,000 results per search.
+function renderPager() {
+  const nav = $('#b-pager');
+  nav.innerHTML = '';
+  const pages = Math.min(Math.ceil(B.total / PAGE), Math.floor(10000 / PAGE));
+  if (pages <= 1) return;
+  const cur = B.page;
+  const arrow = d => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 16 16"><path d="${d}" /></svg>`; return t.content.firstChild; };
+  const btn = (label, page, cls = '') => {
+    const b = document.createElement('button');
+    b.className = 'pg' + (cls ? ' ' + cls : '');
+    if (typeof label === 'string') b.textContent = label; else b.appendChild(label);
+    b.onclick = () => loadPage(page);
+    if (page === cur && !cls) { b.classList.add('on'); b.setAttribute('aria-current', 'page'); }
+    nav.appendChild(b);
+  };
+  if (cur > 0) btn(arrow('M10 3 5 8l5 5'), cur - 1, 'arrow');
+  const want = [...new Set([0, pages - 1, cur - 1, cur, cur + 1])].filter(p => p >= 0 && p < pages).sort((a, b) => a - b);
+  let last = -1;
+  for (const p of want) {
+    if (p - last > 1) { const d = document.createElement('span'); d.className = 'pg-gap'; d.textContent = '...'; nav.appendChild(d); }
+    btn(String(p + 1), p);
+    last = p;
+  }
+  if (cur < pages - 1) btn(arrow('m6 3 5 5-5 5'), cur + 1, 'arrow');
+}
+
 function resetBrowse() {
-  B.gen++;
-  B.offset = 0; B.total = 0; B.done = false; B.loading = false;
-  $('#b-results').innerHTML = '';
   $('#b-count').textContent = '';
   updateHint();
-  loadMore();
+  loadPage(0);
 }
+
+// Version picker for one search result.
+let verMenu = null;
+function closeVersionMenu() { if (verMenu) { verMenu.remove(); verMenu = null; } }
+document.addEventListener('click', e => { if (verMenu && !verMenu.contains(e.target)) closeVersionMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeVersionMenu(); });
+$('#main').addEventListener('scroll', closeVersionMenu);
+
+async function openVersionMenu(anchor, h, inst, chosen, onPick) {
+  closeVersionMenu();
+  const m = document.createElement('div');
+  m.className = 'ver-menu glass';
+  m.innerHTML = '<div class="vm-head"></div><div class="vm-list"><div class="vm-empty">Loading versions</div></div>';
+  m.querySelector('.vm-head').textContent = `${h.title} for ${inst.version}`;
+  document.body.appendChild(m);
+  verMenu = m;
+  const r = anchor.getBoundingClientRect();
+  const z = parseFloat(root.style.zoom) || 1;
+  m.style.top = Math.max(12, Math.min(r.bottom + 6, window.innerHeight / z - 352)) + 'px';
+  m.style.left = Math.max(12, r.right - 320) + 'px';
+  const box = m.querySelector('.vm-list');
+  const note = txt => { box.innerHTML = ''; const d = document.createElement('div'); d.className = 'vm-empty'; d.textContent = txt; box.appendChild(d); };
+  let list;
+  try { list = await L.modrinth.versions({ projectId: h.id, type: B.type, instanceId: inst.id }); }
+  catch (e) { if (verMenu === m) note(cleanErr(e)); return; }
+  if (verMenu !== m) return;
+  if (!list.length) return note('No versions for this Minecraft version');
+  box.innerHTML = '';
+  const row = (label, sub, v, on) => {
+    const b = document.createElement('button');
+    b.className = 'vm-row' + (on ? ' on' : '');
+    b.innerHTML = '<span class="vm-n"></span><span class="vm-s mono"></span>';
+    b.querySelector('.vm-n').textContent = label;
+    b.title = label;
+    b.querySelector('.vm-s').textContent = sub;
+    b.onclick = () => { onPick(v); closeVersionMenu(); };
+    box.appendChild(b);
+  };
+  row('Newest release', 'automatic', null, !chosen);
+  for (const v of list) row(v.number, (v.type === 'release' ? '' : v.type + ', ') + new Date(v.date).toLocaleDateString(), { id: v.id, number: v.number }, chosen?.id === v.id);
+}
+
 $$('#browse-tabs .tab').forEach(t => {
   t.onclick = () => {
     $$('#browse-tabs .tab').forEach(x => x.classList.toggle('active', x === t));
@@ -578,13 +703,13 @@ $$('#browse-tabs .tab').forEach(t => {
 let qTimer;
 $('#b-query').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(resetBrowse, 300); };
 $('#b-sort').onchange = resetBrowse;
-new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) loadMore(); }, { root: $('#main'), rootMargin: '600px' }).observe($('#b-more'));
 async function enterBrowse() {
   const before = $('#b-target').value;
   renderTargets();
   await refreshInstalledSet();
   updateHint();
   if (!B.started || before !== $('#b-target').value) { B.started = true; resetBrowse(); }
+  else renderPager();
 }
 
 // ---- updates ----
@@ -691,7 +816,7 @@ $('#theme-accent').oninput = () => applyTheme($('#theme-bg').value, $('#theme-ac
 $('#theme-bg').onchange = $('#theme-accent').onchange = () => saveTheme($('#theme-bg').value, $('#theme-accent').value);
 
 // ---- appearance (OneConfig-style knobs) ----
-const UI_DEFAULTS = { scale: 100, solid: false, bg: 'screenshot', motion: true, reduced: false, pageAnim: true, speed: 0.2, panel: 74, side: 50, blur: 24 };
+const UI_DEFAULTS = { scale: 100, solid: false, bg: 'screenshot', motion: true, reduced: false, pageAnim: true, speed: 0.2, panel: 34, side: 30, blur: 18, navInst: true, glass: 2 };
 let ui = { ...UI_DEFAULTS };
 function applyUI() {
   root.style.zoom = String(ui.scale / 100);
@@ -725,6 +850,31 @@ bindRange('#ui-scale', 'scale'); bindRange('#ui-speed', 'speed'); bindRange('#ui
 const bindSwitch = (id, key) => { $(id).onchange = () => setUI({ [key]: $(id).checked }); };
 bindSwitch('#ui-solid', 'solid'); bindSwitch('#ui-motion', 'motion'); bindSwitch('#ui-reduced', 'reduced'); bindSwitch('#ui-pageanim', 'pageAnim');
 $('#theme-reset').onclick = () => { saveTheme(DEFAULT_THEME.bg, DEFAULT_THEME.accent); setUI({ ...UI_DEFAULTS }); loadBackdrop(); };
+
+// Liquid glass: a displacement map that bends the backdrop near each pane's edges,
+// like light through the rim of a thick glass sheet. Red moves pixels sideways, green up and down.
+function lensMap() {
+  const N = 128, EDGE = 0.16;
+  const cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d');
+  const img = g.createImageData(N, N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = (x + 0.5) / N, v = (y + 0.5) / N;
+      const pull = d => (d < EDGE ? (1 - d / EDGE) ** 2 : 0);
+      const dx = pull(u) - pull(1 - u);   // pull inward from the left and right rims
+      const dy = pull(v) - pull(1 - v);
+      const i = (y * N + x) * 4;
+      img.data[i] = 128 + dx * 127;
+      img.data[i + 1] = 128 + dy * 127;
+      img.data[i + 2] = 128;
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  $('#lens-map').setAttribute('href', cv.toDataURL('image/png'));
+}
+lensMap();
 
 // No screenshot yet: a blocky landscape drawn at low resolution, tinted by the theme.
 function sceneDataUrl() {
@@ -769,6 +919,11 @@ async function loadBackdrop() {
   settings = await L.settings.get();
   applyTheme(settings.themeBg, settings.accent);
   ui = { ...UI_DEFAULTS, ...(settings.ui || {}) };
+  // Move people off the old frosted-slab opacity onto the glass defaults once.
+  if ((settings.ui || {}).glass !== UI_DEFAULTS.glass) {
+    ui = { ...ui, panel: UI_DEFAULTS.panel, side: UI_DEFAULTS.side, blur: UI_DEFAULTS.blur, glass: UI_DEFAULTS.glass };
+    L.settings.set({ ui });
+  }
   applyUI();
   renderSettings();
   loadBackdrop();

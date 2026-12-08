@@ -75,6 +75,22 @@ async function pickVersion(projectId, type, gameVersion, loader, pin) {
   return versions.find(v => v.version_type === 'release') || versions[0] || null;
 }
 
+// Every version of a project that runs on this game version (and loader, for mods), newest first.
+async function versions(projectId, type, gameVersion, loader) {
+  const q = new URLSearchParams();
+  if (gameVersion) q.set('game_versions', JSON.stringify([gameVersion]));
+  if (type === 'mod' && loader) q.set('loaders', JSON.stringify([loader]));
+  const list = await get(`${API}/project/${encodeURIComponent(projectId)}/version?${q}`);
+  return list.map(v => ({ id: v.id, number: v.version_number, name: v.name, type: v.version_type, date: v.date_published }));
+}
+
+async function versionById(id, gameVersion, type, loader) {
+  const v = await get(`${API}/version/${encodeURIComponent(id)}`);
+  if (gameVersion && !v.game_versions.includes(gameVersion)) throw new Error(`That version is not made for ${gameVersion}`);
+  if (type === 'mod' && loader && !v.loaders.includes(loader)) throw new Error(`That version does not run on ${loader}`);
+  return v;
+}
+
 async function downloadFile(file, destDir) {
   // Never trust the remote filename as a path: strip any directories ("../" etc).
   const name = path.basename(file.filename).replace(/[<>:"|?*\x00-\x1f]/g, '_');
@@ -151,4 +167,4 @@ function uninstall(projectId, gameDir) {
   return true;
 }
 
-module.exports = { search, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };
+module.exports = { search, versions, versionById, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };

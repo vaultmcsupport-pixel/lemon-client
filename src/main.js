@@ -21,7 +21,6 @@ let lastUpdateStatus = null;
 const userData = () => app.getPath('userData');
 const gameDir = () => store.get('gameDir') || path.join(userData(), 'minecraft');
 const runtimeDir = () => path.join(userData(), 'runtime');
-const iconPath = () => path.join(__dirname, '..', 'assets', 'icon.png');
 
 // First run on instances: create the Official Modpack instance, and keep whatever
 // the old single game folder had as its own instance so no mods or worlds are lost.
@@ -159,11 +158,17 @@ ipcMain.on('update:install', () => updater.install());
 ipcMain.handle('modrinth:search', (_e, opts) => modrinth.search(opts || {}));
 ipcMain.handle('modrinth:installed', (_e, id) => modrinth.installedIds(instDir(mustInstance(id))));
 ipcMain.handle('modrinth:installedList', (_e, id) => modrinth.installedList(instDir(mustInstance(id))));
-ipcMain.handle('modrinth:install', (_e, { projectId, type, instanceId }) => {
+ipcMain.handle('modrinth:versions', (_e, { projectId, type, instanceId }) => {
+  const inst = mustInstance(instanceId);
+  return modrinth.versions(projectId, type, inst.version, 'fabric');
+});
+ipcMain.handle('modrinth:install', async (_e, { projectId, type, instanceId, versionId }) => {
   const inst = mustInstance(instanceId);
   if (type === 'mod' && inst.loader !== 'fabric') throw new Error(`${inst.name} is vanilla. Switch it to Fabric to add mods.`);
+  const version = versionId ? await modrinth.versionById(versionId, inst.version, type, 'fabric') : undefined;
+  if (version && version.project_id !== projectId) throw new Error('That version belongs to another project');
   return modrinth.install({
-    projectId, type, gameVersion: inst.version, loader: 'fabric', gameDir: instDir(inst),
+    projectId, type, gameVersion: inst.version, loader: 'fabric', gameDir: instDir(inst), version,
     onStatus: t => send('modrinth:status', { projectId, text: t }),
   });
 });
@@ -235,7 +240,7 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
       custom = await ensureFabric(versionId, gameDir());
       const r = await pack.sync(inst, dir, userData(), t => send('launch:status', { stage: 'mods', text: t }));
       if (r.skipped.length) send('launch:log', `Lemon: not available for ${versionId}: ${r.skipped.join(', ')}\n`);
-      pack.writeBranding(dir, versionId, iconPath());
+      pack.writeBranding(dir, versionId);
     }
 
     const launcher = new Client();

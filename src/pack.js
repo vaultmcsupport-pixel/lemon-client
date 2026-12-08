@@ -94,13 +94,12 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
   return { skipped, revision: m.revision };
 }
 
-// Branding: the game window says Lemon Client and shows the lemon icon.
-function writeBranding(dir, version, iconSrc) {
+// Branding: the game window says Lemon Client. The icon stays Minecraft's own.
+function writeBranding(dir, version) {
   const cfg = path.join(dir, 'config');
   fs.mkdirSync(cfg, { recursive: true });
-  try { fs.writeFileSync(path.join(cfg, 'lemon-client.png'), fs.readFileSync(iconSrc)); } catch {}
-  fs.writeFileSync(path.join(cfg, 'customwindowtitle-client.toml'),
-    `title = 'Lemon Client ${version}'\nicon = 'lemon-client.png'\n`);
+  try { fs.unlinkSync(path.join(cfg, 'lemon-client.png')); } catch {}
+  fs.writeFileSync(path.join(cfg, 'customwindowtitle-client.toml'), `title = 'Lemon Client ${version}'\n`);
 }
 
 module.exports = { manifest, wanted, sync, writeBranding };
