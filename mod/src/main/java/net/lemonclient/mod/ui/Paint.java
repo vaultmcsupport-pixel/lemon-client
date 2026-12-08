@@ -59,7 +59,13 @@ public final class Paint {
 		this.gs = (float) mc.getWindow().getScaleFactor();
 		this.w = mc.getWindow().getFramebufferWidth();
 		this.h = mc.getWindow().getFramebufferHeight();
-		this.u = Math.max(0.75f, Math.min(1.8f, Math.min(h / 1000f, w / 1780f)));
+		this.u = unit();
+	}
+
+	/** Design pixel to screen pixel for the current window, for code that has no Paint yet. */
+	public static float unit() {
+		var win = MinecraftClient.getInstance().getWindow();
+		return Math.max(0.75f, Math.min(1.8f, Math.min(win.getFramebufferHeight() / 1000f, win.getFramebufferWidth() / 1780f)));
 	}
 
 	public static Paint begin(DrawContext ctx) {
@@ -203,6 +209,9 @@ public final class Paint {
 	// ---------- text ----------
 
 	private int px(float size) { return Math.max(MIN_PX, Math.min(MAX_PX, Math.round(size * u))); }
+
+	/** The pixel size text of this design size is drawn at. */
+	public int pxOf(float size) { return px(size); }
 
 	private static MutableText styled(String s, String family, int px) {
 		return Text.literal(s).setStyle(Style.EMPTY.withFont(new StyleSpriteSource.Font(Identifier.of("lemonclient", family + "_" + px))));

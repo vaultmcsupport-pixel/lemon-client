@@ -87,6 +87,7 @@ public final class Modules {
 		add(new PotionTimer());
 		add(new PotionHud());
 		add(new MemoryHud());
+		add(new LyricsHud());
 		add(new Text("server", "Server address", "The server you are playing on", "globe", Category.HUD, false, 0.42f, 0.01f) {
 			@Override protected String text(MinecraftClient mc) {
 				if (mc.world == null) return null;

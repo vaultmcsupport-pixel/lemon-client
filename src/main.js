@@ -12,6 +12,19 @@ const { ensureFabric } = require('./fabric');
 const { startUpdater } = require('./updater');
 const Instances = require('./instances');
 const pack = require('./pack');
+const { NowPlaying } = require('./lyrics');
+let nowPlaying = null;
+// Whether the Lyrics module is on in this instance, read from the mod's config every few seconds.
+function lyricsOn(dir) {
+  let at = 0, on = false;
+  return () => {
+    if (Date.now() - at > 3000) {
+      at = Date.now();
+      try { on = !!JSON.parse(fs.readFileSync(path.join(dir, 'config', 'lemonclient.json'), 'utf8')).modules?.lyrics?.enabled; } catch { on = false; }
+    }
+    return on;
+  };
+}
 
 let win;
 let store;
@@ -90,6 +103,7 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
+app.on('will-quit', () => { if (nowPlaying) nowPlaying.stop(); });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
@@ -346,6 +360,7 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     });
     launcher.on('close', code => {
       gameRunning = false;
+      if (nowPlaying) nowPlaying.stop();
       send('launch:status', { stage: 'closed', text: `Game closed (code ${code})` });
       if (launchAction() === 'hide' && win && !win.isVisible()) app.quit();
       else if (store.get('refocusOnClose') && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
@@ -386,6 +401,10 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     if (!proc) throw new Error('Launch failed. Check the game log for details.');
 
     send('launch:status', { stage: 'started', text: 'Starting Minecraft…' });
+    if (process.platform === 'win32') {
+      nowPlaying = nowPlaying || new NowPlaying(`LemonClient/${app.getVersion()} (https://github.com/vaultmcsupport-pixel/lemon-client)`, m => send('launch:log', m));
+      nowPlaying.start(dir, lyricsOn(dir), fs.readFileSync(path.join(__dirname, 'nowplaying.ps1'), 'utf8'));
+    }
     store.set({ instance: inst.id });
     instances.update(inst.id, { lastPlayed: Date.now() });
     if (launchAction() === 'hide') win.hide();
