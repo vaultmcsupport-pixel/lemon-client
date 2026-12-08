@@ -1,6 +1,8 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const { spawn } = require('child_process');
 const { Client } = require('minecraft-launcher-core');
 const { Auth } = require('msmc');
 const Store = require('./store');
@@ -177,7 +179,30 @@ ipcMain.handle('modrinth:install', async (_e, { projectId, type, instanceId, ver
 ipcMain.handle('modrinth:uninstall', (_e, projectId, id) => modrinth.uninstall(projectId, instDir(mustInstance(id))));
 
 // ---- instances ----
-ipcMain.handle('instances:list', () => instances.list().map(i => ({ ...i, path: instDir(i) })));
+ipcMain.handle('instances:list', () => instances.list().map(i => ({ ...i, path: instDir(i), iconData: iconData(i.id) })));
+function iconData(id) {
+  const p = instances.iconPath(id);
+  if (!fs.existsSync(p)) return null;
+  try { return nativeImage.createFromPath(p).toDataURL(); } catch { return null; }
+}
+ipcMain.handle('instances:duplicate', async (_e, id) => {
+  if (gameRunning) throw new Error('Close Minecraft before duplicating, so the copy is complete.');
+  return instances.duplicate(mustInstance(id).id);
+});
+ipcMain.handle('instances:pickIcon', async (_e, id) => {
+  const inst = mustInstance(id);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
+  if (r.canceled || !r.filePaths[0]) return false;
+  const img = nativeImage.createFromPath(r.filePaths[0]);
+  if (img.isEmpty()) throw new Error('That file is not an image Lemon can read.');
+  const { width, height } = img.getSize();
+  const side = Math.min(width, height);
+  const square = img.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 128, height: 128, quality: 'best' });
+  fs.writeFileSync(instances.iconPath(inst.id), square.toPNG());
+  return true;
+});
+ipcMain.handle('instances:clearIcon', (_e, id) => { try { fs.unlinkSync(instances.iconPath(mustInstance(id).id)); } catch {} return true; });
+ipcMain.handle('system:info', () => ({ totalMemMB: Math.floor(os.totalmem() / 1048576) }));
 ipcMain.handle('instances:create', (_e, opts) => {
   const o = opts || {};
   if (!o.version) throw new Error('Pick a Minecraft version.');
@@ -185,7 +210,7 @@ ipcMain.handle('instances:create', (_e, opts) => {
 });
 ipcMain.handle('instances:update', (_e, id, patch) => {
   const inst = instances.update(id, patch || {});
-  syncInBackground(id);
+  if (['version', 'loader', 'performance', 'features'].some(k => k in (patch || {}))) syncInBackground(id);
   return inst;
 });
 
@@ -247,7 +272,8 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     send('launch:status', { stage: 'auth', text: 'Signing in…' });
     const authorization = await freshMinecraftAuth();
 
-    let javaPath = store.get('javaPath');
+    const S = inst.settings || {};
+    let javaPath = (S.java && S.java.javaPath) || store.get('javaPath');
     if (!javaPath) {
       send('launch:status', { stage: 'java', text: 'Checking Java…' });
       const major = await requiredJavaMajor(versionId);
@@ -283,15 +309,35 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
       if (store.get('closeOnLaunch') && win && !win.isVisible()) app.quit();
     });
 
-    send('launch:status', { stage: 'download', text: 'Preparing game files…' });
-    const proc = await launcher.launch({
+    const hookEnv = { ...process.env, INST_NAME: inst.name, INST_ID: inst.id, INST_DIR: dir };
+    if (S.hooks && S.hooks.pre.trim()) {
+      send('launch:status', { stage: 'hook', text: 'Running pre-launch command…' });
+      const code = await runHook(S.hooks.pre, dir, hookEnv);
+      if (code !== 0) throw new Error(`Pre-launch command failed (exit code ${code}). The game was not started.`);
+    }
+    if (S.hooks && S.hooks.post.trim()) launcher.once('close', () => runHook(S.hooks.post, dir, hookEnv).catch(() => {}));
+
+    const maxMB = (S.java && S.java.memoryMB) || store.get('maxRamMB');
+    const opts = {
       authorization,
       root: gameDir(),
       javaPath,
       version: { number: versionId, type: entry?.type || 'release', ...(custom ? { custom } : {}) },
-      memory: { max: `${store.get('maxRamMB')}M`, min: `${store.get('minRamMB')}M` },
+      memory: { max: `${maxMB}M`, min: `${Math.min(store.get('minRamMB'), maxMB)}M` },
       overrides: { detached: false, gameDirectory: dir },
-    });
+    };
+    const jvmArgs = S.java ? splitArgs(S.java.args) : [];
+    if (jvmArgs.length) opts.customArgs = jvmArgs;
+    if (S.window) opts.window = S.window.fullscreen ? { fullscreen: true } : { width: S.window.width, height: S.window.height };
+
+    // The game inherits environment variables from this process when it is spawned.
+    const env = S.java ? parseEnv(S.java.env) : {};
+    const saved = {};
+    for (const [k, v] of Object.entries(env)) { saved[k] = process.env[k]; process.env[k] = v; }
+    send('launch:status', { stage: 'download', text: 'Preparing game files…' });
+    let proc;
+    try { proc = await launcher.launch(opts); }
+    finally { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
     if (!proc) throw new Error('Launch failed. Check the game log for details.');
 
     send('launch:status', { stage: 'started', text: 'Starting Minecraft…' });
@@ -304,3 +350,44 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     throw err;
   }
 });
+
+// ---- per-instance launch helpers ----
+// Splits "-Xss2M -Dfoo=\"a b\"" into arguments, keeping quoted parts together.
+function splitArgs(s) {
+  const out = [];
+  const re = /"([^"]*)"|'([^']*)'|([^\s"']+)/g;
+  let m, cur = '';
+  const text = String(s || '');
+  let last = 0;
+  while ((m = re.exec(text))) {
+    const piece = m[1] ?? m[2] ?? m[3];
+    if (m.index > last && /\s/.test(text.slice(last, m.index)) && cur) { out.push(cur); cur = ''; }
+    cur += piece;
+    last = re.lastIndex;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+// KEY=value, one per line. Lines starting with # are ignored.
+function parseEnv(s) {
+  const out = {};
+  for (const line of String(s || '').split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith('#')) continue;
+    const i = t.indexOf('=');
+    if (i > 0) out[t.slice(0, i).trim()] = t.slice(i + 1).trim();
+  }
+  return out;
+}
+
+// Runs a user's launch hook through the shell, in the instance folder. Resolves with the exit code.
+function runHook(cmd, cwd, env) {
+  return new Promise(resolve => {
+    const p = spawn(cmd, { cwd, env, shell: true, windowsHide: true });
+    p.stdout.on('data', d => send('launch:log', `[hook] ${d}`));
+    p.stderr.on('data', d => send('launch:log', `[hook] ${d}`));
+    p.on('error', e => { send('launch:log', `[hook] ${e.message}\n`); resolve(-1); });
+    p.on('close', code => resolve(code ?? -1));
+  });
+}

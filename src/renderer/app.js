@@ -109,8 +109,9 @@ function renderSkin() {
 // ---- instances ----
 function tile(inst, big = false) {
   const t = document.createElement('div');
-  t.className = 'inst-tile' + (inst.pack ? ' pack' : '') + (big ? ' big' : '');
-  if (inst.pack) { const img = document.createElement('img'); img.src = LEMON_ICON; img.alt = ''; t.appendChild(img); }
+  t.className = 'inst-tile' + (inst.iconData ? ' custom' : inst.pack ? ' pack' : '') + (big ? ' big' : '');
+  if (inst.iconData) { const img = document.createElement('img'); img.src = inst.iconData; img.alt = ''; t.appendChild(img); }
+  else if (inst.pack) { const img = document.createElement('img'); img.src = LEMON_ICON; img.alt = ''; t.appendChild(img); }
   else t.textContent = (inst.name || '?').trim()[0]?.toUpperCase() || '?';
   return t;
 }
@@ -312,15 +313,6 @@ async function renderDetail(inst) {
     }
   }
 
-  // Options
-  fillVersions($('#d-version'), inst.version, true);
-  $('#d-version').onchange = () => patchInst(inst.id, { version: $('#d-version').value });
-  $('#d-loader-row').hidden = !!inst.pack;
-  seg($('#d-loader'), inst.loader, v => patchInst(inst.id, { loader: v }));
-  $('#d-perf').checked = inst.performance !== false;
-  $('#d-perf').disabled = !fabric;
-  $('#d-perf').onchange = () => patchInst(inst.id, { performance: $('#d-perf').checked });
-  $('#d-delete-desc').textContent = inst.dir ? 'Removes it from Lemon Client. The folder and worlds stay on disk' : 'Removes its worlds, mods and settings';
 
   // Content
   const list = await L.modrinth.installedList(inst.id);
@@ -350,27 +342,162 @@ async function renderDetail(inst) {
 $('#d-play').onclick = async () => { await select(detailId); show('home'); play(); };
 $('#d-folder').onclick = () => L.instances.open(detailId);
 $('#d-browse').onclick = () => { B.target = detailId; show('browse'); };
-$('#d-delete').onclick = async () => {
-  const inst = instances.find(i => i.id === detailId);
-  if (!inst) return;
-  const btn = $('#d-delete');
-  if (btn.dataset.armed !== '1') {
-    btn.dataset.armed = '1';
-    btn.textContent = 'Click again to confirm';
-    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Delete'; }, 4000);
-    return;
+$('#d-settings').onclick = () => openSettings(detailId);
+
+// ---- instance settings dialog ----
+const SET = { id: null, sec: 'general', mem: 16384 };
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function setInst() { return instances.find(i => i.id === SET.id); }
+async function openSettings(id, sec = 'general') {
+  if (!id) return;
+  SET.id = id; SET.sec = sec;
+  try { SET.mem = (await L.instances.systemInfo()).totalMemMB; } catch {}
+  $('#set-modal').hidden = false;
+  paintSettings();
+}
+function closeSettings() { $('#set-modal').hidden = true; SET.id = null; }
+$('#s-close').onclick = closeSettings;
+$('#set-modal').onclick = e => { if (e.target.id === 'set-modal') closeSettings(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#set-modal').hidden) closeSettings(); });
+$$('#s-nav button').forEach(b => { b.onclick = () => { SET.sec = b.dataset.sec; paintSettings(); }; });
+
+// Saves one settings group (java, window or hooks); null means "use the app defaults".
+async function saveGroup(key, value) {
+  const inst = setInst(); if (!inst) return;
+  const next = { ...(inst.settings || {}) };
+  if (value) next[key] = value; else delete next[key];
+  await patchInst(inst.id, { settings: next });
+  paintSettings(true);
+}
+function headHTML(title, sub, toggle) {
+  return `<div class="sp-head"><div><h3>${title}</h3><p>${sub}</p></div>${toggle ? `<label class="sp-row"><span class="meta">Use app settings</span><span class="switch"><input type="checkbox" id="sp-default" ${toggle.on ? 'checked' : ''} /><i></i></span></label>` : ''}</div>`;
+}
+
+function paintSettings(keepFocus) {
+  const inst = setInst();
+  if (!inst) return closeSettings();
+  if (keepFocus && $('#s-pane').contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
+  const t = tile(inst); t.classList.add('xs'); $('#s-tile').replaceChildren(t);
+  $('#s-inst').textContent = inst.name;
+  $$('#s-nav button').forEach(b => b.classList.toggle('on', b.dataset.sec === SET.sec));
+  const S = inst.settings || {};
+  const pane = $('#s-pane');
+  const fabric = inst.loader === 'fabric';
+
+  if (SET.sec === 'general') {
+    pane.innerHTML = headHTML('General', 'Name, icon and copies of this instance') + `
+      <div class="sp-field"><b>Name</b><input type="text" id="sp-name" maxlength="48" value="${esc(inst.name)}" /></div>
+      <div class="sp-field"><b>Icon</b><div class="sp-icon"><span id="sp-icon-tile"></span><div class="sp-actions">
+        <button class="btn-2" id="sp-icon-pick">Choose image</button>${inst.iconData ? '<button class="ghost" id="sp-icon-clear">Remove</button>' : ''}</div></div>
+        <p>A square crop of the image is used. PNG, JPG, WebP or GIF</p></div>
+      <div class="sp-field"><b>Duplicate</b><button class="btn-2" id="sp-dup">Duplicate instance</button>
+        <p>Makes a copy with the same worlds, mods, configs and settings</p></div>
+      <div class="sp-danger sp-row"><div><b>Delete instance</b><p>${inst.dir ? 'Removes it from Lemon Client. The folder and worlds stay on disk' : 'Removes its worlds, mods and settings. This cannot be undone'}</p></div>
+        <button class="danger" id="sp-delete">Delete</button></div>`;
+    const big = tile(inst); $('#sp-icon-tile').replaceWith(big);
+    $('#sp-name').onchange = e => { const v = e.target.value.trim(); if (v) patchInst(inst.id, { name: v }).then(() => paintSettings(true)); };
+    $('#sp-icon-pick').onclick = async () => { try { if (await L.instances.pickIcon(inst.id)) { await reloadAfter(inst.id); } } catch (e) { toast(cleanErr(e)); } };
+    if ($('#sp-icon-clear')) $('#sp-icon-clear').onclick = async () => { await L.instances.clearIcon(inst.id); await reloadAfter(inst.id); };
+    $('#sp-dup').onclick = async e => {
+      e.target.disabled = true; e.target.textContent = 'Copying…';
+      try { const c = await L.instances.duplicate(inst.id); await loadInstances(); closeSettings(); openInstance(c.id); toast(`Created ${c.name}`, true); }
+      catch (err) { toast(cleanErr(err)); e.target.disabled = false; e.target.textContent = 'Duplicate instance'; }
+    };
+    $('#sp-delete').onclick = async e => {
+      const btn = e.target;
+      if (btn.dataset.armed !== '1') {
+        btn.dataset.armed = '1'; btn.textContent = 'Click again to delete';
+        setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = ''; btn.textContent = 'Delete'; } }, 4000);
+        return;
+      }
+      try {
+        await L.instances.remove(inst.id);
+        closeSettings();
+        settings = await L.settings.get();
+        await loadInstances();
+        detailId = null;
+        renderInstancesPage(); renderAccount();
+        toast(`Deleted ${inst.name}`, true);
+      } catch (err) { toast(cleanErr(err)); }
+    };
   }
-  btn.dataset.armed = ''; btn.textContent = 'Delete';
-  try {
-    await L.instances.remove(inst.id);
-    settings = await L.settings.get();
-    await loadInstances();
-    detailId = null;
-    renderInstancesPage();
-    renderAccount();
-    toast(`Deleted ${inst.name}`, true);
-  } catch (e) { toast(cleanErr(e)); }
-};
+
+  else if (SET.sec === 'install') {
+    pane.innerHTML = headHTML('Installation', 'Minecraft version, loader and the mods Lemon manages') + `
+      <div class="sp-info">
+        <div><span>Loader</span><b>${fabric ? 'Fabric' : 'Vanilla'}</b></div>
+        <div><span>Minecraft</span><b>${esc(inst.version)}</b></div>
+        ${inst.pack ? `<div><span>Lemon pack</span><b>${packInfo ? 'Revision ' + packInfo.revision : 'Lemon modpack'}</b></div>` : ''}
+        <div><span>Folder</span><b>${esc(inst.path || '')}</b></div>
+      </div>
+      <div class="sp-field"><b>Minecraft version</b><select id="sp-version"></select>
+        <p>Changing it after adding your own mods can break them. Lemon's mods update to match</p></div>
+      <div class="sp-field" ${inst.pack ? 'hidden' : ''}><b>Loader</b><div class="seg" id="sp-loader"><button data-v="vanilla">Vanilla</button><button data-v="fabric">Fabric</button></div>
+        <p>Fabric runs mods, shaders and the Lemon features</p></div>
+      <div class="sp-field sp-row ${fabric ? '' : 'off'}"><div><b>Performance mods</b><p>Sodium, Lithium, FerriteCore, EntityCulling and more, kept up to date</p></div>
+        <span class="switch"><input type="checkbox" id="sp-perf" ${inst.performance !== false ? 'checked' : ''} /><i></i></span></div>
+      <div class="sp-field"><b>Folder</b><div class="sp-actions"><button class="btn-2" id="sp-open">Open folder</button></div></div>`;
+    fillVersions($('#sp-version'), inst.version, false);
+    $('#sp-version').onchange = e => patchInst(inst.id, { version: e.target.value }).then(() => paintSettings(true));
+    seg($('#sp-loader'), inst.loader, v => patchInst(inst.id, { loader: v }).then(() => paintSettings(true)));
+    $('#sp-perf').onchange = e => patchInst(inst.id, { performance: e.target.checked });
+    $('#sp-open').onclick = () => L.instances.open(inst.id);
+  }
+
+  else if (SET.sec === 'java') {
+    const J = S.java;
+    const def = { memoryMB: settings.maxRamMB, javaPath: '', args: '', env: '' };
+    const v = J || def;
+    const max = Math.max(2048, Math.floor((SET.mem || 16384) / 512) * 512);
+    pane.innerHTML = headHTML('Java and memory', J ? 'This instance uses its own Java settings' : 'Using the defaults from your app settings', { on: !J }) + `
+      <div class="sp-field ${J ? '' : 'off'}"><b>Memory</b><div class="sp-mem"><span class="meta">1 GB</span>
+        <input type="range" id="sp-mem" min="1024" max="${max}" step="512" value="${Math.min(v.memoryMB, max)}" /><span class="meta">${(max / 1024).toFixed(1)} GB</span><output class="mono" id="sp-mem-l"></output></div>
+        <p>Your PC has ${(SET.mem / 1024).toFixed(1)} GB. Leave at least 4 GB for Windows</p></div>
+      <div class="sp-field ${J ? '' : 'off'}"><b>Java path</b><input type="text" id="sp-java" placeholder="Automatic: Lemon downloads the right Java" value="${esc(v.javaPath)}" />
+        <p>Path to java.exe or javaw.exe. Leave empty to let Lemon pick</p></div>
+      <div class="sp-field ${J ? '' : 'off'}"><b>Java arguments</b><input type="text" id="sp-args" placeholder="-XX:+UseZGC" value="${esc(v.args)}" />
+        <p>Added after Lemon's own. Quote values that contain spaces</p></div>
+      <div class="sp-field ${J ? '' : 'off'}"><b>Environment variables</b><textarea id="sp-env" placeholder="KEY=value, one per line">${esc(v.env)}</textarea></div>`;
+    const memL = () => { $('#sp-mem-l').textContent = (Number($('#sp-mem').value) / 1024).toFixed(1) + ' GB'; };
+    memL();
+    const collect = () => ({ memoryMB: Number($('#sp-mem').value), javaPath: $('#sp-java').value.trim(), args: $('#sp-args').value, env: $('#sp-env').value });
+    $('#sp-default').onchange = e => saveGroup('java', e.target.checked ? null : collect());
+    $('#sp-mem').oninput = memL;
+    for (const id of ['#sp-mem', '#sp-java', '#sp-args', '#sp-env']) $(id).onchange = () => saveGroup('java', collect());
+  }
+
+  else if (SET.sec === 'window') {
+    const W = S.window;
+    const v = W || { fullscreen: false, width: 854, height: 480 };
+    pane.innerHTML = headHTML('Window', W ? 'This instance opens with its own window size' : 'Using Minecraft’s default window', { on: !W }) + `
+      <div class="sp-field sp-row ${W ? '' : 'off'}"><div><b>Fullscreen</b><p>Start the game in fullscreen</p></div>
+        <span class="switch"><input type="checkbox" id="sp-fs" ${v.fullscreen ? 'checked' : ''} /><i></i></span></div>
+      <div class="sp-two">
+        <div class="sp-field ${W && !v.fullscreen ? '' : 'off'}"><b>Width</b><input type="number" id="sp-w" min="320" max="16384" value="${v.width}" /></div>
+        <div class="sp-field ${W && !v.fullscreen ? '' : 'off'}"><b>Height</b><input type="number" id="sp-h" min="240" max="16384" value="${v.height}" /></div>
+      </div>`;
+    const collect = () => ({ fullscreen: $('#sp-fs').checked, width: Number($('#sp-w').value), height: Number($('#sp-h').value) });
+    $('#sp-default').onchange = e => saveGroup('window', e.target.checked ? null : collect());
+    for (const id of ['#sp-fs', '#sp-w', '#sp-h']) $(id).onchange = () => saveGroup('window', collect());
+  }
+
+  else if (SET.sec === 'hooks') {
+    const H = S.hooks || { pre: '', post: '' };
+    pane.innerHTML = headHTML('Launch hooks', 'Commands Lemon runs around this instance. Leave empty to run nothing') + `
+      <div class="sp-field"><b>Pre-launch</b><input type="text" id="sp-pre" placeholder="Command to run before the game starts" value="${esc(H.pre)}" />
+        <p>Lemon waits for it to finish. If it fails, the game does not start</p></div>
+      <div class="sp-field"><b>Post-exit</b><input type="text" id="sp-post" placeholder="Command to run after the game closes" value="${esc(H.post)}" /></div>
+      <div class="sp-vars">Commands run in the instance folder through the Windows shell, with these variables:<br />
+        <code>%INST_NAME%</code> the instance name, <code>%INST_ID%</code> its folder name, <code>%INST_DIR%</code> the full path to its folder</div>`;
+    const collect = () => { const pre = $('#sp-pre').value.trim(), post = $('#sp-post').value.trim(); return pre || post ? { pre, post } : null; };
+    for (const id of ['#sp-pre', '#sp-post']) $(id).onchange = () => saveGroup('hooks', collect());
+  }
+}
+async function reloadAfter(id) {
+  await loadInstances();
+  renderInstancesPage(); renderHome();
+  if (SET.id === id) paintSettings();
+}
 
 // ---- new instance dialog ----
 const N = { kind: 'pack' };
