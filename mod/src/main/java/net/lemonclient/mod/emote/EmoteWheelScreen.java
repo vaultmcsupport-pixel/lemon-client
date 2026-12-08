@@ -18,7 +18,7 @@ import net.minecraft.util.math.MathHelper;
  */
 public class EmoteWheelScreen extends Screen {
 	private static final int SEG = 0xE01A1A1C, SEG_HOVER = 0xF0262628, TEXT = 0xFFEDEDED, TEXT2 = 0xFFA1A1A6, MUTED = 0xFF85858B, ON_ACCENT = 0xFF16150F;
-	private static final float OUTER = 210, INNER = 84, GAP = 6;
+	private static final float OUTER = 236, INNER = 84, GAP = 6;
 	private final long openedAt = Util.getMeasuringTimeMs();
 	private int selected = -1;
 	private final float[] glow = new float[Emote.values().length];
@@ -56,7 +56,7 @@ public class EmoteWheelScreen extends Screen {
 			float ix = cx + (float) Math.cos(a) * mid, iy = cy + (float) Math.sin(a) * mid;
 			int fg = Ui.mix(playing ? accent : TEXT2, ON_ACCENT, g);
 			p.icon(all[i].icon, ix, iy - p.d(11), 26, Ui.alpha(fg, open));
-			p.textCenteredMid(all[i].label, ix, iy + p.d(19), 14, Ui.alpha(Ui.mix(playing ? accent : TEXT, ON_ACCENT, g), open), true);
+			p.textCenteredMid(all[i].label, ix, iy + p.d(19), all[i].label.length() > 10 ? 13 : 14, Ui.alpha(Ui.mix(playing ? accent : TEXT, ON_ACCENT, g), open), true);
 		}
 
 		centreGlow = Ui.approach(centreGlow, selected == -1 ? 1 : 0, 1 / 60f, 18f);

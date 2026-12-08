@@ -551,3 +551,15 @@ html.anim:not(.reduced) .setup-body.swap { animation: hero-swap .22s var(--ease)
 .import-row .btn-2 { min-width: 92px; }
 .import-note { margin-top: 16px; }
 .dialog-foot .import-link { margin-right: auto; }
+
+/* Lists arrive in a quick cascade instead of all at once: short, capped, and off with reduced motion. */
+html.anim:not(.reduced) #b-results > .item:not(.skeleton),
+html.anim:not(.reduced) .import-row,
+html.anim:not(.reduced) .world { animation: rise .22s var(--ease) backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+html.anim:not(.reduced) #b-results > .item:nth-child(2), html.anim:not(.reduced) .import-row:nth-child(2), html.anim:not(.reduced) .world:nth-child(2) { animation-delay: 25ms; }
+html.anim:not(.reduced) #b-results > .item:nth-child(3), html.anim:not(.reduced) .import-row:nth-child(3), html.anim:not(.reduced) .world:nth-child(3) { animation-delay: 50ms; }
+html.anim:not(.reduced) #b-results > .item:nth-child(4), html.anim:not(.reduced) .import-row:nth-child(4), html.anim:not(.reduced) .world:nth-child(4) { animation-delay: 75ms; }
+html.anim:not(.reduced) #b-results > .item:nth-child(5), html.anim:not(.reduced) .import-row:nth-child(5), html.anim:not(.reduced) .world:nth-child(5) { animation-delay: 100ms; }
+html.anim:not(.reduced) #b-results > .item:nth-child(n+6), html.anim:not(.reduced) .import-row:nth-child(n+6), html.anim:not(.reduced) .world:nth-child(n+6) { animation-delay: 120ms; }
+@media (prefers-reduced-motion: reduce) { #b-results > .item, .import-row, .world { animation: none !important; } }

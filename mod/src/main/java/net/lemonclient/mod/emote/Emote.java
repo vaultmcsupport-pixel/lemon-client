@@ -185,6 +185,43 @@ public enum Emote {
 			if (tick == 12 || tick == 16) fx.sound(SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), 0.7f, 0.9f);
 		}
 	},
+	MONEY_GUN("Money Gun", "target", 0, Perspective.THIRD_PERSON_FRONT) {
+		@Override void pose(Pose p, float t) {
+			float kick = (float) Math.pow(1 - ((t * 6) % 1), 3); // recoil on every shot
+			p.rightArm(-1.5f - 0.18f * kick, -0.1f, 0);
+			p.leftArm(-0.25f, 0.15f, -0.25f);
+			p.head(0.05f, -0.1f, 0);
+			p.rootPitch = 0.03f * kick;
+			p.rootYaw = 0.25f * MathHelper.sin(t * 1.6f);
+		}
+		@Override public Prop prop() { return Prop.GUN; }
+		@Override void tick(Fx fx, int tick) {
+			if (tick % 3 == 0 && tick > 2) {
+				fx.shoot(0.35, 1.45, 0.9);
+				fx.sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 0.35f, 1.8f + fx.rand(0, 0.2f));
+			}
+		}
+	},
+	THRONE("Throne", "party-popper", 0, Perspective.THIRD_PERSON_FRONT) {
+		@Override void pose(Pose p, float t) {
+			float in = Math.min(1, Math.max(0, (t - 0.3f) / 0.35f));
+			p.rootY = -0.13f * in;
+			p.rightLeg(-1.45f * in, 0.1f * in, 0.05f);
+			p.leftLeg(-1.45f * in, -0.1f * in, -0.05f);
+			p.rightArm(-0.55f * in, 0, 0.18f * in);
+			p.leftArm(-0.55f * in, 0, -0.18f * in);
+			p.head(0.05f * in, 0.35f * MathHelper.sin(t * 0.9f) * in, 0);
+		}
+		@Override public Prop prop() { return Prop.THRONE; }
+		@Override void tick(Fx fx, int tick) {
+			if (tick == 0) {
+				fx.sound(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 0.8f);
+				fx.burst(ParticleTypes.END_ROD, 14, 0.6, 0.06);
+			}
+			if (tick == 8) fx.sound(SoundEvents.ENTITY_PLAYER_LEVELUP, 0.35f, 1.4f);
+			if (tick % 25 == 10) fx.bill(fx.rand(-0.5f, 0.5f), 2.4, fx.rand(-0.3f, 0.4f));
+		}
+	},
 	HELICOPTER("Helicopter", "fan", 3200, Perspective.THIRD_PERSON_FRONT) {
 		@Override void pose(Pose p, float t) {
 			float up = Math.min(1, t / 0.25f) * Math.min(1, (3.2f - t) / 0.4f);
@@ -212,7 +249,7 @@ public enum Emote {
 	abstract void pose(Pose p, float seconds);
 
 	/** Something the emote shows besides the player: held in the hand or standing in the world. */
-	public enum Prop { NONE, FAN, CAR }
+	public enum Prop { NONE, FAN, CAR, GUN, THRONE }
 	public Prop prop() { return Prop.NONE; }
 
 	/** Called once per client tick while playing; tick counts from 0. */

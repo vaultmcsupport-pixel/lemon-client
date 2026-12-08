@@ -58,6 +58,7 @@ public final class LemonClient implements ClientModInitializer {
 				if (client.currentScreen == null && client.player != null) client.setScreen(new EmoteWheelScreen());
 			}
 			Emotes.tick(client);
+			net.lemonclient.mod.render.HitColorTexture.tick();
 		});
 	}
 

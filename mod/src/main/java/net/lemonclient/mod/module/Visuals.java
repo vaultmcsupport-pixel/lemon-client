@@ -12,12 +12,18 @@ public final class Visuals {
 	public static Module NO_HURT_SHAKE, NO_VIGNETTE, CLEAR_WEATHER, SHULKER_PREVIEW;
 	public static Zoom ZOOM;
 	public static LowFire LOW_FIRE;
+	public static Crosshair CROSSHAIR;
+	public static HitColor HIT_COLOR;
+	public static Outline OUTLINE;
 
 	static void init(java.util.function.Function<Module, Module> add) {
 		ZOOM = (Zoom) add.apply(new Zoom());
 		NO_HURT_SHAKE = add.apply(new Module("nohurtshake", "No hurt shake", "The camera stays still when you take damage", "activity", Module.Category.VISUAL, false) {});
 		LOW_FIRE = (LowFire) add.apply(new LowFire());
 		NO_VIGNETTE = add.apply(new Module("novignette", "No vignette", "Removes the dark edges around the screen", "eye", Module.Category.VISUAL, false) {});
+		CROSSHAIR = (Crosshair) add.apply(new Crosshair());
+		HIT_COLOR = (HitColor) add.apply(new HitColor());
+		OUTLINE = (Outline) add.apply(new Outline());
 		CLEAR_WEATHER = add.apply(new Module("clearweather", "Clear weather", "Hides rain, snow and storm darkness on your screen only", "sparkles", Module.Category.VISUAL, false) {});
 		SHULKER_PREVIEW = add.apply(new Module("shulkerpreview", "Shulker preview", "Shows what is inside a shulker box when you hover it", "box", Module.Category.UTILITY, true) {});
 	}
@@ -65,5 +71,86 @@ public final class Visuals {
 		LowFire() { super("lowfire", "Low fire", "Moves the burning overlay down so you can see", "flame", Module.Category.VISUAL, false); }
 		@Override public List<Setting> settings() { return List.of(HEIGHT); }
 		public float offset() { return value(HEIGHT) / 100f * 0.5f; }
+	}
+
+	/** Your own crosshair: shape, size, gap, thickness and colour, with an outline so it reads on any background. */
+	public static final class Crosshair extends Module {
+		public static final Setting STYLE = new Setting("style", "crosshair", "Shape", 0, 4, 1, 1, "");
+		public static final Setting SIZE = new Setting("size", "sliders-horizontal", "Length", 1, 10, 1, 4, "");
+		public static final Setting GAP = new Setting("gap", "move-horizontal", "Gap", 0, 6, 1, 2, "");
+		public static final Setting THICK = new Setting("thick", "square", "Thickness", 1, 3, 1, 1, "");
+		public static final Setting DOT = new Setting("dot", "target", "Centre dot", 0, 1, 1, 0, "");
+		private static final String[] NAMES = { "Plus", "Gap plus", "Dot", "Circle", "X" };
+		Crosshair() { super("crosshair", "Custom crosshair", "Pick the shape, size, gap and colour of your crosshair", "crosshair", Module.Category.VISUAL, false); }
+		@Override public List<Setting> settings() { return List.of(STYLE, SIZE, GAP, THICK, DOT); }
+		@Override public boolean hasColor() { return true; }
+		@Override public String display(Setting s, float v) {
+			if (s == STYLE) return NAMES[Math.round(v)];
+			if (s == DOT) return v > 0.5f ? "On" : "Off";
+			return null;
+		}
+
+		public void draw(net.minecraft.client.gui.DrawContext ctx, int cx, int cy) {
+			int style = Math.round(value(STYLE)), len = Math.round(value(SIZE)), gap = Math.round(value(GAP)), t = Math.round(value(THICK));
+			if (style == 0) gap = 0;
+			int col = color(), out = 0xB0000000;
+			int h0 = t / 2, h1 = t - h0; // thickness split around the centre pixel
+			java.util.List<int[]> r = new java.util.ArrayList<>();
+			switch (style) {
+				case 0, 1 -> {
+					r.add(new int[] { cx - gap - len, cy - h0, cx - gap, cy + h1 });
+					r.add(new int[] { cx + gap + 1, cy - h0, cx + gap + 1 + len, cy + h1 });
+					r.add(new int[] { cx - h0, cy - gap - len, cx + h1, cy - gap });
+					r.add(new int[] { cx - h0, cy + gap + 1, cx + h1, cy + gap + 1 + len });
+				}
+				case 2 -> r.add(new int[] { cx - h0 - 1, cy - h0 - 1, cx + h1 + 1, cy + h1 + 1 });
+				case 3 -> {
+					int rad = gap + len / 2 + 2;
+					for (int a = 0; a < 360; a += 6) {
+						int x = cx + Math.round(rad * net.minecraft.util.math.MathHelper.cos(a * net.minecraft.util.math.MathHelper.RADIANS_PER_DEGREE));
+						int y = cy + Math.round(rad * net.minecraft.util.math.MathHelper.sin(a * net.minecraft.util.math.MathHelper.RADIANS_PER_DEGREE));
+						r.add(new int[] { x - h0, y - h0, x + h1, y + h1 });
+					}
+				}
+				default -> {
+					for (int i = gap + 1; i <= gap + len; i++) {
+						r.add(new int[] { cx - i - h0, cy - i - h0, cx - i + h1, cy - i + h1 });
+						r.add(new int[] { cx + i - h0, cy - i - h0, cx + i + h1, cy - i + h1 });
+						r.add(new int[] { cx - i - h0, cy + i - h0, cx - i + h1, cy + i + h1 });
+						r.add(new int[] { cx + i - h0, cy + i - h0, cx + i + h1, cy + i + h1 });
+					}
+				}
+			}
+			if (value(DOT) > 0.5f && style != 2) r.add(new int[] { cx - h0, cy - h0, cx + h1, cy + h1 });
+			for (int[] q : r) ctx.fill(q[0] - 1, q[1] - 1, q[2] + 1, q[3] + 1, out);
+			for (int[] q : r) ctx.fill(q[0], q[1], q[2], q[3], col);
+		}
+	}
+
+	/** The colour mobs and players flash when they get hit. */
+	public static final class HitColor extends Module {
+		public static final Setting STRENGTH = new Setting("strength", "sliders-horizontal", "Strength", 10, 90, 5, 45, "%");
+		HitColor() { super("hitcolor", "Hit colour", "Change the colour entities flash when hit", "palette", Module.Category.VISUAL, false); }
+		@Override public List<Setting> settings() { return List.of(STRENGTH); }
+		@Override public boolean hasColor() { return true; }
+		@Override protected int defaultColor() { return 0xFFFF5A52; }
+		/** The packed ARGB the overlay should use, or vanilla's when off. */
+		public int argb() {
+			if (!enabled()) return 0xB3FF0000;
+			// The overlay's alpha is how much of the entity's own colour stays, so strength is its inverse.
+			int a = Math.round((1 - value(STRENGTH) / 100f) * 255);
+			return (a << 24) | (color() & 0xFFFFFF);
+		}
+	}
+
+	/** The box around the block you look at: colour and line thickness. */
+	public static final class Outline extends Module {
+		public static final Setting WIDTH = new Setting("width", "square", "Thickness", 1, 6, 0.5f, 2.5f, "");
+		public static final Setting OPACITY = new Setting("opacity", "eye", "Opacity", 10, 100, 5, 80, "%");
+		Outline() { super("blockoutline", "Block outline", "Colour and thickness of the box around the block you look at", "square", Module.Category.VISUAL, false); }
+		@Override public List<Setting> settings() { return List.of(WIDTH, OPACITY); }
+		@Override public boolean hasColor() { return true; }
+		@Override protected int defaultColor() { return 0xFFFFD83D; }
+		public int argb() { return (Math.round(value(OPACITY) / 100f * 255) << 24) | (color() & 0xFFFFFF); }
 	}
 }

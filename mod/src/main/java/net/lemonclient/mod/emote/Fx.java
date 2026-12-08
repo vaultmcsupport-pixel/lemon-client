@@ -82,6 +82,14 @@ public final class Fx {
 		BILLS.add(new Bill(e, random.nextFloat() * 6.28f, new int[1]));
 	}
 
+	/** Fires a bill forward from a point, fast at first, then it flutters like the others. */
+	void shoot(double r, double u, double f) {
+		bill(r, u, f);
+		ItemEntity e = BILLS.get(BILLS.size() - 1).entity();
+		double sp = rand(0.45f, 0.6f), side = rand(-0.08f, 0.08f);
+		e.setVelocity(fx * sp + rx * side, rand(0.05f, 0.15f), fz * sp + rz * side);
+	}
+
 	/** Moves the bills like paper: slow fall, sideways sway. */
 	static void tickBills(MinecraftClient mc) {
 		if (BILLS.isEmpty()) return;

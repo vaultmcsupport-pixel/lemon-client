@@ -327,9 +327,13 @@ public class LemonMenuScreen extends Screen {
 		y = r.toggle(y, "power", "Enabled", m.isHud() ? "Show it on screen" : "Turn this feature on", s.enabled, v -> m.setEnabled(v));
 		for (Module.Setting st : m.settings()) {
 			float v = m.value(st);
-			String shown = st.unit().equals("%") ? Math.round(v) + "%" : Math.round(v) + (st.unit().isEmpty() ? "" : " " + st.unit());
+			String named = m.display(st, v);
+			String shown = named != null ? named : st.unit().equals("%") ? Math.round(v) + "%" : Math.round(v) + (st.unit().isEmpty() ? "" : " " + st.unit());
 			y = r.slider(y, st.icon(), st.title(), shown, (v - st.min()) / (st.max() - st.min()),
 				d -> m.setValue(st, st.min() + (st.max() - st.min()) * d.floatValue()));
+		}
+		if (!m.isHud() && m.hasColor()) {
+			y = r.swatches(y, "palette", "Colour", SWATCHES, m.color(), col -> { s.color = col; s.colorSet = true; Config.save(); });
 		}
 		if (m.isHud()) {
 			y = r.toggle(y, "layers", "Background", "Dark box behind the module", s.background, v -> s.background = v);

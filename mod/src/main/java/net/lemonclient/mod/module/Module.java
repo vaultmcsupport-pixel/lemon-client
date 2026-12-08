@@ -39,6 +39,14 @@ public abstract class Module {
 
 	public java.util.List<Setting> settings() { return java.util.List.of(); }
 
+	/** A colour picker in the settings panel (HUD modules always have one). */
+	public boolean hasColor() { return false; }
+	/** Colour used until the player picks one. */
+	protected int defaultColor() { return 0xFFFFFFFF; }
+	public int color() { var s = state(); return s.colorSet || s.color != 0xFFFFFFFF ? s.color : defaultColor(); }
+	/** Text for a slider value, for sliders that pick a named option. Null shows the number. */
+	public String display(Setting s, float v) { return null; }
+
 	public float value(Setting s) {
 		var v = state().values;
 		Float f = v == null ? null : v.get(s.key());

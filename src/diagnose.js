@@ -17,6 +17,13 @@ function newest(dir, re, since) {
 }
 const read = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 
+// [[id, name], ...] to { modIds, modNames } for the Disable buttons.
+function named(pairs) {
+  const modNames = {};
+  for (const [id, name] of pairs) if (!(id in modNames)) modNames[id] = name;
+  return { modIds: Object.keys(modNames), modNames };
+}
+
 function analyze({ dir, output, code, startedAt, memoryMB }) {
   const crashFile = newest(path.join(dir, 'crash-reports'), /^crash-.*\.txt$/, startedAt);
   const jvmFile = newest(dir, /^hs_err_pid\d+\.log$/, startedAt);
@@ -31,7 +38,7 @@ function analyze({ dir, output, code, startedAt, memoryMB }) {
     const lines = inc[0].split(/\r?\n/).map(l => l.trim()).filter(l => /^-?\s*(Mod|Replace|Install|Remove)/i.test(l)).slice(0, 6);
     return out('A mod is missing something it needs', lines.join('\n') || 'Fabric listed mods that do not fit together.',
       'Install the mod it asks for, or remove the mod that needs it. Lemon can disable that mod for you.',
-      { modIds: [...new Set([...inc[0].matchAll(/Mod '[^']+' \(([a-z0-9_.-]+)\)[^\n]*?requires/gi)].map(m => m[1]))] });
+      named([...inc[0].matchAll(/Mod '([^']+)' \(([a-z0-9_.-]+)\)[^\n]*?requires/gi)].map(m => [m[2], m[1]])));
   }
   const dup = all.match(/Mod ID '?([a-z0-9_.-]+)'? is provided by multiple|Found duplicate mods?[\s\S]{0,600}/i);
   if (dup) return out('The same mod is installed twice', dup[0].split(/\r?\n/).slice(0, 4).join('\n'), 'Open the mods folder and delete the older copy.');
@@ -57,7 +64,7 @@ function analyze({ dir, output, code, startedAt, memoryMB }) {
     const found = [...suspected[1].matchAll(/([^,()]+?)\s*\(([a-z0-9_.-]+)\)/gi)];
     const names = found.map(m => m[1].trim());
     return out(`Crashed, most likely because of ${names.join(', ') || suspected[1]}`, [desc && desc[1], cause && cause[1]].filter(Boolean).join('\n'),
-      'Update or disable that mod. If it keeps happening, open the crash report.', { modIds: found.map(m => m[2]) });
+      'Update or disable that mod. If it keeps happening, open the crash report.', named(found.map(m => [m[2], m[1].trim()])));
   }
   const noClass = all.match(/(?:NoClassDefFoundError|ClassNotFoundException): ([\w/.$]+)/);
   if (noClass) return out('A mod is built for a different version', `Missing code: ${noClass[1]}`, 'A mod expects another Minecraft or mod version. Check the mods you added last.');

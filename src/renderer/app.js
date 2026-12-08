@@ -858,7 +858,7 @@ async function loadPage(page) {
     box.innerHTML = '';
     B.total = r.total;
     r.hits.forEach(h => box.appendChild(itemEl(h)));
-    $('#b-count').textContent = `${B.total.toLocaleString()} results${inst ? ` for ${inst.version}` : ''}`;
+    $('#b-count').textContent = `${B.total.toLocaleString()} ${B.type === 'modpack' ? 'modpacks' : `results${inst ? ` for ${inst.version}` : ''}`}`;
     if (!r.hits.length) $('#b-more').textContent = 'Nothing found';
     renderPager();
   } catch (e) {
@@ -1222,11 +1222,12 @@ ${r.fix}`); toast('Copied', true); };
   const box = $('#crash-mods'); box.innerHTML = '';
   for (const m of [...(r.modIds || []), ...(r.mods || [])].slice(0, 4)) {
     const b = document.createElement('button');
-    b.className = 'btn-2'; b.textContent = `Disable ${m}`;
+    const label = (r.modNames && r.modNames[m]) || m;
+    b.className = 'btn-2'; b.textContent = `Disable ${label}`;
     b.onclick = async () => {
       const f = await L.diag.disableMod(r.instanceId, m);
-      if (f) { b.disabled = true; b.textContent = `Disabled ${m}`; toast(`Disabled ${f}. Press Play to try again.`, true); }
-      else toast(`Could not find ${m} in the mods folder. It may be part of the Lemon pack.`);
+      if (f) { b.disabled = true; b.textContent = `Disabled ${label}`; toast(`Disabled ${f}. Press Play to try again.`, true); }
+      else toast(`Could not find ${label} in the mods folder. It may be part of the Lemon pack.`);
     };
     box.appendChild(b);
   }
