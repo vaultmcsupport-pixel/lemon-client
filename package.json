@@ -1,7 +1,7 @@
 {
   "name": "lemon-client",
   "productName": "Lemon Client",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "description": "Lemon Client - a Minecraft launcher",
   "main": "src/main.js",
   "scripts": {
@@ -17,6 +17,7 @@
   "dependencies": {
     "adm-zip": "^0.6.1",
     "electron-updater": "^6.8.11",
+    "marked": "^18.4.1",
     "minecraft-launcher-core": "^3.18.2",
     "msmc": "^5.0.5",
     "tar": "^8.1.5"

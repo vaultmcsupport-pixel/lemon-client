@@ -728,7 +728,7 @@ $('#clean').onclick = async () => {
 document.querySelector('[data-page="settings"]').addEventListener('click', refreshClean);
 
 // ---- browse (Modrinth) ----
-const B = { type: 'mod', page: 0, total: 0, gen: 0, installed: new Set(), target: null, started: false };
+const B = { type: 'all', page: 0, total: 0, gen: 0, installed: new Set(), target: null, started: false };
 const PAGE = 20;
 const fmt = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n));
 const targetInst = () => instances.find(i => i.id === B.target) || instances.find(i => i.id === current);
@@ -751,6 +751,7 @@ function itemEl(h) {
   el.className = 'item';
   el.innerHTML = '<div class="slot"><div class="noicon"></div></div><div class="info"><div class="t"></div><div class="d"></div><div class="ver" hidden></div></div><div class="dl"></div><div class="act-group"><button class="btn-2 act"></button><button class="btn-2 ver-btn" aria-label="Choose version" title="Choose version"><svg viewBox="0 0 16 16"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" /></svg></button></div>';
   let chosen = null; // { id, number } or null for the newest release
+  const type = B.type === 'all' ? h.type : B.type;
   if (h.icon) {
     const img = document.createElement('img');
     img.src = h.icon; img.alt = ''; img.loading = 'lazy';
@@ -760,7 +761,16 @@ function itemEl(h) {
   el.querySelector('.t').textContent = h.title;
   const by = document.createElement('small'); by.textContent = 'by ' + h.author;
   el.querySelector('.t').appendChild(by);
+  if (B.type === 'all') {
+    const tag = document.createElement('span');
+    tag.className = 'type-tag';
+    tag.textContent = TYPE_NAME[type] || type;
+    el.querySelector('.t').appendChild(tag);
+  }
   el.querySelector('.d').textContent = h.description;
+  // the row opens the project page; its buttons keep their own clicks
+  el.classList.add('clickable');
+  el.onclick = e => { if (!e.target.closest('button')) openProject(h); };
   el.querySelector('.dl').textContent = fmt(h.downloads);
   el.querySelector('.dl').title = h.downloads.toLocaleString() + ' downloads';
   const btn = el.querySelector('.act');
@@ -769,7 +779,7 @@ function itemEl(h) {
     e.stopPropagation();
     const inst = targetInst();
     if (!inst) return toast('Create an instance first.');
-    openVersionMenu(e.currentTarget, h, inst, chosen, v => {
+    openVersionMenu(e.currentTarget, { ...h, type }, inst, chosen, v => {
       chosen = v;
       verLine.hidden = !v;
       verLine.textContent = v ? `Version ${v.number}` : '';
@@ -782,7 +792,7 @@ function itemEl(h) {
     btn.title = on ? 'Click to remove' : '';
   };
   paint();
-  if (B.type === 'modpack') {
+  if (type === 'modpack') {
     // A modpack becomes its own instance, so there is no target and no installed state.
     el.querySelector('.ver-btn').hidden = true;
     btn.textContent = 'Install';
@@ -812,7 +822,7 @@ function itemEl(h) {
         B.installed.delete(h.id);
       } else {
         btn.textContent = 'Installing';
-        const ids = await L.modrinth.install({ projectId: h.id, type: B.type, instanceId: inst.id, versionId: chosen?.id });
+        const ids = await L.modrinth.install({ projectId: h.id, type, instanceId: inst.id, versionId: chosen?.id });
         ids.forEach(id => B.installed.add(id));
         const extra = ids.length - 1;
         toast(`Installed ${h.title} into ${inst.name}${extra > 0 ? ` plus ${extra} required mod${extra > 1 ? 's' : ''}` : ''}`, true);
@@ -824,13 +834,226 @@ function itemEl(h) {
   return el;
 }
 
+// ---------- project page: a Modrinth listing inside the app ----------
+const TYPE_NAME = { mod: 'Mod', resourcepack: 'Resource pack', shader: 'Shader', modpack: 'Modpack' };
+
+// Descriptions are the author's Markdown and HTML. Only plain formatting survives: no scripts,
+// styles, frames, forms or event attributes; links open in the browser, images only over https.
+const MD_TAGS = new Set(['A', 'P', 'BR', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'DEL', 'CODE', 'PRE',
+  'BLOCKQUOTE', 'UL', 'OL', 'LI', 'IMG', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'DETAILS', 'SUMMARY', 'CENTER', 'DIV', 'SPAN', 'SUB', 'SUP', 'KBD', 'MARK', 'SMALL', 'PICTURE']);
+const MD_DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'LINK', 'META', 'BASE', 'SVG', 'MATH', 'VIDEO', 'AUDIO', 'SOURCE', 'TEMPLATE', 'NOSCRIPT']);
+const MD_ATTRS = new Set(['href', 'src', 'alt', 'title', 'width', 'height', 'align', 'colspan', 'rowspan', 'open']);
+function sanitizeHtml(html) {
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html'); // inert: nothing loads or runs here
+  const box = doc.body.firstElementChild;
+  const walk = node => {
+    for (const c of [...node.children]) {
+      if (MD_DROP.has(c.tagName)) { c.remove(); continue; }
+      walk(c);
+      if (!MD_TAGS.has(c.tagName)) { c.replaceWith(...c.childNodes); continue; }
+      for (const a of [...c.attributes]) {
+        const n = a.name.toLowerCase(), v = a.value.trim();
+        if (!MD_ATTRS.has(n)) c.removeAttribute(a.name);
+        else if (n === 'href' && !/^(https?:|#)/i.test(v)) c.removeAttribute(a.name);
+        else if (n === 'src' && !/^https:/i.test(v)) c.removeAttribute(a.name);
+      }
+      if (c.tagName === 'IMG') { c.loading = 'lazy'; c.referrerPolicy = 'no-referrer'; }
+    }
+  };
+  walk(box);
+  return box.innerHTML;
+}
+
+function closeProject() {
+  const v = $('#b-project');
+  if (!v || v.hidden) return;
+  v.hidden = true;
+  v.innerHTML = '';
+  $('#page-browse').classList.remove('proj');
+  B.project = null;
+}
+
+const shortDate = d => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+function versionsText(list) {
+  if (!list.length) return '';
+  const rel = list.filter(v => /^\d+\.\d+(\.\d+)?$/.test(v));
+  const show = (rel.length ? rel : list).slice(-3).reverse();
+  const more = list.length - show.length;
+  return show.join(', ') + (more > 0 ? ` +${more}` : '');
+}
+
+async function openProject(h) {
+  closeVersionMenu();
+  const v = $('#b-project');
+  B.project = h.id;
+  $('#page-browse').classList.add('proj');
+  v.hidden = false;
+  v.innerHTML = `
+    <div class="proj-head glass">
+      <button class="ghost proj-back"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg>Back to results</button>
+      <div class="proj-top">
+        <div class="proj-icon"><div class="noicon"></div></div>
+        <div class="proj-info"><h2></h2><p class="proj-desc"></p><div class="proj-meta"></div><div class="proj-cats"></div><div class="proj-links"></div></div>
+        <div class="proj-actions"><button class="btn proj-install">Install</button><button class="btn-2 proj-web">Modrinth page</button></div>
+      </div>
+    </div>
+    <div class="tabs proj-tabs" role="tablist">
+      <button class="tab active" data-t="desc">Description</button>
+      <button class="tab" data-t="versions">Versions</button>
+      <button class="tab" data-t="gallery" hidden>Gallery</button>
+    </div>
+    <div class="proj-pane glass md" data-p="desc"><div class="b-more">Loading</div></div>
+    <div class="proj-pane glass" data-p="versions" hidden><div class="b-more">Loading versions</div></div>
+    <div class="proj-pane glass proj-gallery" data-p="gallery" hidden></div>`;
+  $('#main').scrollTop = 0;
+  const q = sel => v.querySelector(sel);
+  q('.proj-back').onclick = closeProject;
+  q('h2').textContent = h.title;
+  q('.proj-desc').textContent = h.description || '';
+  if (h.icon) {
+    const img = document.createElement('img');
+    img.src = h.icon; img.alt = '';
+    img.onerror = () => img.replaceWith(Object.assign(document.createElement('div'), { className: 'noicon' }));
+    q('.proj-icon .noicon').replaceWith(img);
+  }
+  v.querySelectorAll('.proj-tabs .tab').forEach(t => t.onclick = () => {
+    v.querySelectorAll('.proj-tabs .tab').forEach(x => x.classList.toggle('active', x === t));
+    v.querySelectorAll('.proj-pane').forEach(p => p.hidden = p.dataset.p !== t.dataset.t);
+  });
+  // links in the description open in the browser
+  q('.md').addEventListener('click', e => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    const href = a.getAttribute('href') || '';
+    if (/^https?:/i.test(href)) L.openUrl(href);
+  });
+
+  let p;
+  try { p = await L.modrinth.project(h.id); }
+  catch (e) {
+    if (B.project === h.id) { q('.md').innerHTML = '<div class="b-more"></div>'; q('.md .b-more').textContent = 'Could not load this project: ' + cleanErr(e); }
+    return;
+  }
+  if (B.project !== h.id) return;
+  const type = p.type;
+  q('h2').textContent = p.title;
+  q('.proj-desc').textContent = p.description;
+  q('.proj-meta').textContent = [
+    TYPE_NAME[type] || type, p.author && 'by ' + p.author, fmt(p.downloads) + ' downloads', fmt(p.followers) + ' followers',
+    'updated ' + shortDate(p.updated), p.license && p.license.replace(/^LicenseRef-/, '').replace(/-/g, ' '),
+  ].filter(Boolean).join('  ·  ');
+  for (const c of p.categories.slice(0, 8)) {
+    const chip = document.createElement('span'); chip.className = 'type-tag'; chip.textContent = c.replace(/-/g, ' ');
+    q('.proj-cats').appendChild(chip);
+  }
+  q('.proj-web').onclick = () => L.openUrl(p.links.page);
+  for (const [label, url] of [['Source', p.links.source], ['Issues', p.links.issues], ['Wiki', p.links.wiki], ['Discord', p.links.discord]]) {
+    if (!url) continue;
+    const b = document.createElement('button'); b.className = 'ghost sm-link'; b.textContent = label;
+    b.onclick = () => L.openUrl(url);
+    q('.proj-links').appendChild(b);
+  }
+  q('.md').innerHTML = sanitizeHtml(p.html) || '<div class="b-more">No description</div>';
+
+  // install the newest fitting version (or the whole pack)
+  const install = q('.proj-install');
+  const doInstall = async (versionId, btn) => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const label = btn.textContent;
+    try {
+      if (type === 'modpack') {
+        btn.textContent = 'Starting';
+        const off = L.modpack.onProgress(({ projectId, text }) => { if (projectId === p.id) btn.textContent = text.replace(/^Downloading files /, ''); });
+        try {
+          const r = await L.modpack.install({ projectId: p.id, versionId, title: p.title, icon: p.icon });
+          await loadInstances();
+          await select(r.id);
+          toast(`${r.name} is ready: Minecraft ${r.minecraft}, ${r.files} files`, true);
+        } finally { if (typeof off === 'function') off(); }
+        btn.textContent = 'Added';
+        return;
+      }
+      const inst = targetInst();
+      if (!inst) throw new Error('Create an instance first.');
+      btn.textContent = 'Installing';
+      const ids = await L.modrinth.install({ projectId: p.id, type, instanceId: inst.id, versionId });
+      ids.forEach(id => B.installed.add(id));
+      toast(`Installed ${p.title} into ${inst.name}`, true);
+      btn.textContent = 'Installed';
+      btn.classList.add('done');
+    } catch (e) { toast(cleanErr(e)); btn.textContent = label; btn.disabled = false; }
+  };
+  if (type !== 'modpack' && B.installed.has(p.id)) { install.textContent = 'Installed'; install.disabled = true; install.classList.add('done'); }
+  install.onclick = () => doInstall(undefined, install);
+
+  if (p.gallery.length) {
+    const tab = q('.proj-tabs [data-t="gallery"]');
+    tab.hidden = false; tab.textContent = `Gallery (${p.gallery.length})`;
+    for (const g of p.gallery) {
+      const f = document.createElement('figure');
+      const img = document.createElement('img'); img.src = g.url; img.alt = g.title; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+      f.appendChild(img);
+      if (g.title) { const c = document.createElement('figcaption'); c.textContent = g.title; f.appendChild(c); }
+      q('.proj-gallery').appendChild(f);
+    }
+  }
+
+  // versions: every one, newest first; the ones for the target instance's Minecraft are marked
+  let list;
+  try { list = await L.modrinth.allVersions(p.id); } catch (e) { q('[data-p="versions"]').innerHTML = ''; return; }
+  if (B.project !== h.id) return;
+  const inst = targetInst();
+  q('.proj-tabs [data-t="versions"]').textContent = `Versions (${list.length.toLocaleString()})`;
+  const box = q('[data-p="versions"]');
+  // A version fits when it is for the target's Minecraft and, for mods, for Fabric.
+  const fitsInst = ver => type === 'modpack' || !inst || (ver.gameVersions.includes(inst.version) && (type !== 'mod' || ver.loaders.includes('fabric') || ver.loaders.includes('quilt')));
+  let showAll = !inst || type === 'modpack' || !list.some(fitsInst);
+  const draw = () => {
+    box.innerHTML = '';
+    if (inst && type !== 'modpack') {
+      const bar = document.createElement('div');
+      bar.className = 'ver-bar';
+      const n = list.filter(fitsInst).length;
+      bar.innerHTML = '<span></span><button class="ghost sm-link"></button>';
+      bar.querySelector('span').textContent = showAll ? `All ${list.length.toLocaleString()} versions` : `${n} for ${inst.name} (${inst.version}${type === 'mod' ? ', Fabric' : ''})`;
+      bar.querySelector('button').textContent = showAll ? `Only ones for ${inst.version}` : 'Show every version';
+      bar.querySelector('button').onclick = () => { showAll = !showAll; draw(); };
+      box.appendChild(bar);
+    }
+    const shown = (showAll ? list : list.filter(fitsInst));
+    if (!shown.length) { const m = document.createElement('div'); m.className = 'b-more'; m.textContent = 'No versions'; box.appendChild(m); return; }
+    for (const ver of shown.slice(0, 200)) {
+      const fits = fitsInst(ver);
+      const row = document.createElement('div');
+      row.className = 'ver-row' + (fits ? '' : ' dim');
+      row.innerHTML = '<div class="vr-main"><div class="vr-n"></div><div class="vr-s"></div></div><span class="vr-type"></span><div class="vr-mc mono"></div><div class="vr-dl mono"></div><button class="btn-2 sm vr-get"></button>';
+      row.querySelector('.vr-n').textContent = ver.name && ver.name !== ver.number ? ver.name : ver.number;
+      row.querySelector('.vr-s').textContent = [ver.number !== ver.name ? ver.number : '', ver.loaders.join(', '), shortDate(ver.date)].filter(Boolean).join('  ·  ');
+      const tp = row.querySelector('.vr-type'); tp.textContent = ver.type; tp.classList.add(ver.type);
+      row.querySelector('.vr-mc').textContent = versionsText(ver.gameVersions);
+      row.querySelector('.vr-mc').title = ver.gameVersions.join(', ');
+      row.querySelector('.vr-dl').textContent = fmt(ver.downloads);
+      const get = row.querySelector('.vr-get');
+      get.textContent = 'Install';
+      if (!fits) { get.disabled = true; get.title = `Not for ${inst.version}${type === 'mod' ? ' with Fabric' : ''}`; }
+      get.onclick = () => doInstall(ver.id, get);
+      box.appendChild(row);
+    }
+    if (shown.length > 200) { const m = document.createElement('div'); m.className = 'b-more'; m.textContent = `Showing the newest 200 of ${shown.length.toLocaleString()}`; box.appendChild(m); }
+  };
+  draw();
+}
+
 function updateHint() {
   const inst = targetInst();
   $('#b-hint').textContent =
     !inst ? '' :
     B.type === 'mod' && inst.loader !== 'fabric' ? `${inst.name} is vanilla. Switch it to Fabric to add mods` :
     B.type === 'shader' ? 'Shaders need Iris, which Lemon\'s Official Modpack includes' :
-    B.type === 'modpack' ? 'Each modpack installs as its own instance. Fabric packs only' : '';
+    B.type === 'modpack' ? 'Each modpack installs as its own instance. Fabric packs only' :
+    B.type === 'all' ? 'Mods, resource packs, shaders and modpacks. Click any of them for its page' : '';
 }
 
 async function loadPage(page) {
@@ -851,7 +1074,7 @@ async function loadPage(page) {
     const inst = targetInst();
     const r = await L.modrinth.search({
       type: B.type, query: $('#b-query').value.trim(), sort: $('#b-sort').value,
-      gameVersion: B.type === 'modpack' ? undefined : inst?.version, loader: B.type === 'mod' || B.type === 'modpack' ? 'fabric' : undefined,
+      gameVersion: B.type === 'modpack' ? undefined : inst?.version, loader: B.type === 'mod' || B.type === 'modpack' || B.type === 'all' ? 'fabric' : undefined,
       offset: page * PAGE, limit: PAGE,
     });
     if (gen !== B.gen) return;
@@ -923,7 +1146,7 @@ async function openVersionMenu(anchor, h, inst, chosen, onPick) {
   const box = m.querySelector('.vm-list');
   const note = txt => { box.innerHTML = ''; const d = document.createElement('div'); d.className = 'vm-empty'; d.textContent = txt; box.appendChild(d); };
   let list;
-  try { list = await L.modrinth.versions({ projectId: h.id, type: B.type, instanceId: inst.id }); }
+  try { list = await L.modrinth.versions({ projectId: h.id, type: h.type || B.type, instanceId: inst.id }); }
   catch (e) { if (verMenu === m) note(cleanErr(e)); return; }
   if (verMenu !== m) return;
   if (!list.length) return note('No versions for this Minecraft version');
@@ -947,11 +1170,12 @@ $$('#browse-tabs .tab').forEach(t => {
     $$('#browse-tabs .tab').forEach(x => x.classList.toggle('active', x === t));
     B.type = t.dataset.type;
     $('#b-target').hidden = B.type === 'modpack';
+    closeProject();
     resetBrowse();
   };
 });
 let qTimer;
-$('#b-query').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(resetBrowse, 300); };
+$('#b-query').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => { closeProject(); resetBrowse(); }, 300); };
 $('#b-sort').onchange = resetBrowse;
 async function enterBrowse() {
   const before = $('#b-target').value;

@@ -13,18 +13,30 @@ import net.minecraft.util.math.MathHelper;
  * Root values move the whole body: x/y in blocks, angles in radians around the hips.
  */
 public enum Emote {
-	TWERK("Twerk", "music", 4000, Perspective.THIRD_PERSON_BACK) {
+	TWERK("Twerk", "music", 4800, Perspective.THIRD_PERSON_BACK) {
 		@Override void pose(Pose p, float t) {
-			p.sneak = ((int) (t * 14)) % 2 == 0;
-			p.rightArm(-0.45f, 0, 0.15f);
-			p.leftArm(-0.45f, 0, -0.15f);
-			p.head(-0.15f, 0.5f * MathHelper.sin(t * 2.5f), 0);
-			p.rootRoll = 0.06f * MathHelper.sin(t * 28);
-			p.rootPitch = p.sneak ? -0.25f : -0.1f;
-			p.rootY = p.sneak ? -0.12f : 0;
+			// Bent over at the hips, hands on the knees, and the hips pop up and back on the beat
+			// (4 a second). The legs are turned against the bend so the feet stay planted.
+			float in = Math.min(1, t / 0.35f);
+			float beat = t * 4f; // in time with the drum, every 5 ticks
+			float ph = beat - (float) Math.floor(beat);
+			float pop = ph < 0.35f ? ph / 0.35f : 1 - (ph - 0.35f) / 0.65f; // quick up, slower down
+			pop = pop * pop * (3 - 2 * pop);
+			float side = t > 2.2f ? MathHelper.sin(t * MathHelper.PI * 2.1f) : 0; // second half: hips go side to side too
+			float bend = (0.95f + 0.28f * pop) * in;
+			p.rootPitch = -bend;
+			p.rootY = (-0.16f + 0.05f * pop) * in;
+			p.rootRoll = 0.12f * side * in;
+			p.rootYaw = 0.10f * side * in;
+			p.rightLeg(-bend * 0.82f, 0.05f, 0.10f + 0.05f * side);
+			p.leftLeg(-bend * 0.82f, -0.05f, -0.10f + 0.05f * side);
+			p.rightArm(-bend * 0.72f, 0.1f, 0.22f);
+			p.leftArm(-bend * 0.72f, -0.1f, -0.22f);
+			p.head(-bend * 0.75f, 0.25f * MathHelper.sin(t * 2.1f), 0);
 		}
 		@Override void tick(Fx fx, int tick) {
-			if (tick % 7 == 0) fx.particle(ParticleTypes.NOTE, 0, 2.2, 0, fx.rand(0, 1), 0, 0);
+			if (tick % 5 == 0) fx.particle(ParticleTypes.NOTE, fx.rand(-0.5f, 0.5f), 2.0, fx.rand(-0.3f, 0.3f), fx.rand(0, 1), 0, 0);
+			if (tick % 10 == 0) fx.sound(SoundEvents.BLOCK_NOTE_BLOCK_BASEDRUM.value(), 0.35f, 0.9f);
 		}
 	},
 	MAKE_IT_RAIN("Make It Rain", "banknote", 4500, Perspective.THIRD_PERSON_FRONT) {

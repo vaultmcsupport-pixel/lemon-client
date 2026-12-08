@@ -12,18 +12,22 @@ public final class Visuals {
 	public static Module NO_HURT_SHAKE, NO_VIGNETTE, CLEAR_WEATHER, SHULKER_PREVIEW;
 	public static Zoom ZOOM;
 	public static LowFire LOW_FIRE;
+	public static LowShield LOW_SHIELD;
 	public static Crosshair CROSSHAIR;
 	public static HitColor HIT_COLOR;
 	public static Outline OUTLINE;
+	public static CustomSky SKY;
 
 	static void init(java.util.function.Function<Module, Module> add) {
 		ZOOM = (Zoom) add.apply(new Zoom());
 		NO_HURT_SHAKE = add.apply(new Module("nohurtshake", "No hurt shake", "The camera stays still when you take damage", "activity", Module.Category.VISUAL, false) {});
 		LOW_FIRE = (LowFire) add.apply(new LowFire());
+		LOW_SHIELD = (LowShield) add.apply(new LowShield());
 		NO_VIGNETTE = add.apply(new Module("novignette", "No vignette", "Removes the dark edges around the screen", "eye", Module.Category.VISUAL, false) {});
 		CROSSHAIR = (Crosshair) add.apply(new Crosshair());
 		HIT_COLOR = (HitColor) add.apply(new HitColor());
 		OUTLINE = (Outline) add.apply(new Outline());
+		SKY = (CustomSky) add.apply(new CustomSky());
 		CLEAR_WEATHER = add.apply(new Module("clearweather", "Clear weather", "Hides rain, snow and storm darkness on your screen only", "sparkles", Module.Category.VISUAL, false) {});
 		SHULKER_PREVIEW = add.apply(new Module("shulkerpreview", "Shulker preview", "Shows what is inside a shulker box when you hover it", "box", Module.Category.UTILITY, true) {});
 	}
@@ -71,6 +75,14 @@ public final class Visuals {
 		LowFire() { super("lowfire", "Low fire", "Moves the burning overlay down so you can see", "flame", Module.Category.VISUAL, false); }
 		@Override public List<Setting> settings() { return List.of(HEIGHT); }
 		public float offset() { return value(HEIGHT) / 100f * 0.5f; }
+	}
+
+	public static final class LowShield extends Module {
+		public static final Setting HEIGHT = new Setting("height", "shield", "Lower by", 0, 100, 5, 45, "%");
+		LowShield() { super("lowshield", "Low shield", "Holds your shield lower so it blocks less of the screen", "shield", Module.Category.VISUAL, false); }
+		@Override public List<Setting> settings() { return List.of(HEIGHT); }
+		/** Blocks to move the shield down; 100% is about half its height. */
+		public float offset() { return value(HEIGHT) / 100f * 0.45f; }
 	}
 
 	/** Your own crosshair: shape, size, gap, thickness and colour, with an outline so it reads on any background. */
@@ -152,5 +164,26 @@ public final class Visuals {
 		@Override public boolean hasColor() { return true; }
 		@Override protected int defaultColor() { return 0xFFFFD83D; }
 		public int argb() { return (Math.round(value(OPACITY) / 100f * 255) << 24) | (color() & 0xFFFFFF); }
+	}
+
+	/** Animated skies drawn by a shader in place of the vanilla sky. See render/SkyRenderer. */
+	public static final class CustomSky extends Module {
+		public static final Setting STYLE = new Setting("style", "sun", "Sky", 0, 7, 1, 0, "");
+		public static final Setting SPEED = new Setting("speed", "wind", "Wind", 0, 300, 10, 100, "%");
+		public static final Setting LIGHTNING = new Setting("lightning", "zap", "Lightning", 0, 100, 5, 60, "%");
+		public static final Setting THUNDER = new Setting("thunder", "music", "Thunder sound", 0, 1, 1, 1, "");
+		public static final Setting MENU = new Setting("menu", "layout-grid", "Title screen", 0, 1, 1, 1, "");
+		static final String[] NAMES = { "Purple storm", "Crimson storm", "Thunderstorm", "Windy clouds", "Sunset", "Aurora", "Black hole", "Galaxy" };
+
+		CustomSky() { super("customsky", "Custom sky", "Animated skies: storms with lightning, aurora, a black hole", "sun", Module.Category.VISUAL, false); }
+
+		@Override public List<Setting> settings() { return List.of(STYLE, SPEED, LIGHTNING, THUNDER, MENU); }
+
+		@Override public String display(Setting s, float v) {
+			if (s == STYLE) return NAMES[Math.max(0, Math.min(NAMES.length - 1, Math.round(v)))];
+			if (s == THUNDER) return v >= 0.5f ? "On" : "Off";
+			if (s == MENU) return v >= 0.5f ? "Sky" : "Panorama";
+			return null;
+		}
 	}
 }

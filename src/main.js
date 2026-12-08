@@ -106,6 +106,9 @@ function createWindow() {
   win.on('maximize', () => send('win:maxed', true));
   win.on('unmaximize', () => send('win:maxed', false));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Project descriptions hold links: the app window never navigates or opens windows itself.
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
 
 app.whenReady().then(() => {
@@ -144,6 +147,13 @@ ipcMain.handle('settings:set', (_e, patch) => {
   return publicSettings();
 });
 const launchAction = () => store.get('launchAction') || (store.get('closeOnLaunch') ? 'hide' : 'keep');
+// Opens a web link in the user's browser. Only plain http(s) links.
+ipcMain.handle('app:openUrl', (_e, url) => {
+  let u; try { u = new URL(String(url)); } catch { return false; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+  shell.openExternal(u.toString());
+  return true;
+});
 ipcMain.handle('app:openFolder', () => shell.openPath(userData()));
 ipcMain.handle('app:openLog', () => {
   const inst = instances.get(store.get('instance')) || instances.list()[0];
@@ -235,6 +245,8 @@ ipcMain.on('update:install', () => updater.install());
 
 // ---- Modrinth browser ----
 ipcMain.handle('modrinth:search', (_e, opts) => modrinth.search(opts || {}));
+ipcMain.handle('modrinth:project', (_e, id) => modrinth.project(String(id)));
+ipcMain.handle('modrinth:allVersions', (_e, id) => modrinth.allVersions(String(id)));
 ipcMain.handle('modrinth:installed', (_e, id) => modrinth.installedIds(instDir(mustInstance(id))));
 ipcMain.handle('modrinth:installedList', (_e, id) => modrinth.installedList(instDir(mustInstance(id))));
 ipcMain.handle('modrinth:versions', (_e, { projectId, type, instanceId }) => {

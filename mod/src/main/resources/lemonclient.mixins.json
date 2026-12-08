@@ -18,7 +18,7 @@
     "EmotePropMixin",
     "CrosshairMixin",
     "OverlayTextureMixin",
-    "BlockOutlineMixin",
+    "BlockOutlineMixin", "SkyRenderingMixin", "FogColorMixin", "LowShieldMixin",
     "ShulkerTooltipMixin",
     "VisualsGameRendererMixin",
     "LowFireMixin",

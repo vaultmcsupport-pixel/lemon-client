@@ -19,5 +19,13 @@ public class WorldRendererMixin {
 	private void lemon$captureMatrices(ObjectAllocator allocator, RenderTickCounter tickCounter, boolean renderBlockOutline, Camera camera,
 			Matrix4f positionMatrix, Matrix4f projectionMatrix, Matrix4f cullProjection, GpuBufferSlice fog, Vector4f fogColor, boolean renderSky, CallbackInfo ci) {
 		MotionBlurRenderer.capture(positionMatrix, projectionMatrix, camera.getCameraPos());
+		net.lemonclient.mod.render.SkyRenderer.capture(positionMatrix, projectionMatrix);
+	}
+
+	// The custom skies draw their own moving clouds; vanilla's blocky ones would sit on top of them.
+	@Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
+	private void lemon$noClouds(net.minecraft.client.render.FrameGraphBuilder builder, net.minecraft.client.option.CloudRenderMode mode, net.minecraft.util.math.Vec3d cameraPos,
+			long ticks, float tickProgress, int color, float cloudHeight, CallbackInfo ci) {
+		if (net.lemonclient.mod.render.SkyRenderer.active()) ci.cancel();
 	}
 }

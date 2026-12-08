@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://mc-heads.net https://cdn.modrinth.com data:; style-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self'" />
   <title>Lemon Client</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -147,7 +147,8 @@
         <section class="page" id="page-browse" data-title="Browse">
           <div class="browse-head">
             <div class="tabs" id="browse-tabs" role="tablist">
-              <button class="tab active" role="tab" data-type="mod">Mods</button>
+              <button class="tab active" role="tab" data-type="all">All</button>
+              <button class="tab" role="tab" data-type="mod">Mods</button>
               <button class="tab" role="tab" data-type="resourcepack">Resource packs</button>
               <button class="tab" role="tab" data-type="shader">Shaders</button>
               <button class="tab" role="tab" data-type="modpack">Modpacks</button>
@@ -167,6 +168,7 @@
           <div class="results glass" id="b-results"></div>
           <div class="b-more" id="b-more"></div>
           <nav class="pager" id="b-pager" aria-label="Pages"></nav>
+          <div id="b-project" hidden></div>
         </section>
 
         <!-- THEMES -->

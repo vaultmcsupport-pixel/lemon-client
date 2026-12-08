@@ -10,17 +10,12 @@ import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.gui.widget.PlayerSkinWidget;
-import net.minecraft.client.network.ServerAddress;
-import net.minecraft.client.network.ServerInfo;
-import net.minecraft.client.option.ServerList;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
-import net.minecraft.world.level.storage.LevelSummary;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,85 +23,66 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lemon's title screen. Your own skin stands in the menu scene, and one card on the right gets
- * you into a game: your newest worlds or saved servers are one click away, the big button plays
- * the first of them. The song playing on the computer shows bottom left when the launcher sends it.
+ * Lemon's title screen. Your own skin stands in the middle above three buttons: Singleplayer,
+ * Multiplayer and Options. Behind it the custom sky moves (or the vanilla panorama, if picked).
+ * The song playing on the computer shows bottom left when the launcher sends it.
  */
 public class LemonTitleScreen extends Screen {
 	private static final int TEXT = 0xFFF2F2F2, TEXT2 = 0xFFC2C2C7, MUTED = 0xFFA4A4AA, LINE = 0x1FFFFFFF,
-		CARD = 0xB8141415, ROW = 0x0DFFFFFF, ROW_HOVER = 0x1AFFFFFF, ON_ACCENT = 0xFF16150F;
+		CARD = 0xB8141415, BUTTON = 0xA6141415, ON_ACCENT = 0xFF16150F;
 	private static final Path NOW = FabricLoader.getInstance().getGameDir().resolve("lemonclient-nowplaying.json");
 	/** One-shot: the next title screen is the vanilla one. */
 	public static boolean showVanillaOnce;
-	private static boolean multiplayerTab;
 
 	private record Hit(float x1, float y1, float x2, float y2, Runnable action) {}
-	private record Entry(String title, String sub, Runnable play) {}
 
 	private final List<Hit> hits = new ArrayList<>();
 	private final long openedAt = Util.getMeasuringTimeMs();
+	private final float[] hoverAnim = new float[3];
+	private long lastFrame;
 	private Paint p;
 	private double mx, my;
-	private List<Entry> worlds = List.of(), servers = List.of();
-	private boolean worldsLoaded;
 	private String songTitle = "", songArtist = "";
 	private boolean songPlaying;
 	private long songCheckedAt, songMtime;
 	private PlayerSkinWidget skin;
-	private float tabAnim = -1;
 
 	public LemonTitleScreen() { super(Text.literal("Lemon Client")); }
 
 	@Override public boolean shouldCloseOnEsc() { return false; }
 	@Override public boolean shouldPause() { return false; }
 
+	// layout in design pixels, shared by init (skin) and render (buttons)
+	private static final float BTN_W = 320, BTN_H = 52, BTN_GAP = 10, SKIN_W = 200, SKIN_H = 300, SKIN_GAP = 20;
+
 	@Override
 	protected void init() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		float gs = (float) mc.getWindow().getScaleFactor(), u = Paint.unit();
-		int sw = Math.round(250 * u / gs), sh = Math.round(380 * u / gs);
+		float fh = mc.getWindow().getFramebufferHeight();
+		int sw = Math.round(SKIN_W * u / gs), sh = Math.round(SKIN_H * u / gs);
+		float top = blockTop(fh, u);
 		skin = new PlayerSkinWidget(sw, sh, mc.getLoadedEntityModels(), mc.getSkinProvider().supplySkinTextures(mc.getGameProfile(), false));
-		skin.setPosition(Math.round(width * 0.38f - sw / 2f), Math.round(height * 0.54f - sh / 2f));
+		skin.setPosition(Math.round(width / 2f - sw / 2f), Math.round(top / gs));
 		addDrawableChild(skin);
-		loadServers(mc);
-		if (!worldsLoaded) loadWorlds(mc);
 	}
 
-	private void loadServers(MinecraftClient mc) {
-		List<Entry> out = new ArrayList<>();
-		try {
-			ServerList list = new ServerList(mc);
-			list.loadFile();
-			for (int i = 0; i < Math.min(3, list.size()); i++) {
-				ServerInfo info = list.get(i);
-				out.add(new Entry(info.name, info.address, () -> ConnectScreen.connect(this, mc, ServerAddress.parse(info.address), info, false, null)));
-			}
-		} catch (Exception ignored) {}
-		servers = out;
+	/** Top of the skin + buttons block, in screen pixels: the block sits a little above the middle. */
+	private static float blockTop(float screenH, float u) {
+		float total = (SKIN_H + SKIN_GAP + 3 * BTN_H + 2 * BTN_GAP) * u;
+		return Math.max(84 * u, (screenH - total) / 2f - 8 * u);
 	}
 
-	private void loadWorlds(MinecraftClient mc) {
-		worldsLoaded = true;
-		try {
-			var storage = mc.getLevelStorage();
-			storage.loadSummaries(storage.getLevelList()).thenAccept(list -> mc.execute(() -> {
-				List<Entry> out = new ArrayList<>();
-				list.stream().filter(LevelSummary::isSelectable)
-					.sorted((a, b) -> Long.compare(b.getLastPlayed(), a.getLastPlayed())).limit(3)
-					.forEach(s -> out.add(new Entry(s.getDisplayName(), "Played " + ago(s.getLastPlayed()),
-						() -> mc.createIntegratedServerLoader().start(s.getName(), () -> mc.setScreen(this)))));
-				worlds = out;
-			}));
-		} catch (Exception ignored) {}
-	}
-
-	private static String ago(long t) {
-		long s = (System.currentTimeMillis() - t) / 1000;
-		if (s < 90) return "just now";
-		if (s < 3600) return (s / 60) + " min ago";
-		if (s < 86400) return (s / 3600) + " h ago";
-		if (s < 172800) return "yesterday";
-		return (s / 86400) + " days ago";
+	@Override
+	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+		boolean sky = net.lemonclient.mod.module.Visuals.SKY != null
+			&& net.lemonclient.mod.module.Visuals.SKY.value(net.lemonclient.mod.module.Visuals.CustomSky.MENU) >= 0.5f
+			&& net.lemonclient.mod.render.SkyRenderer.drawMenu();
+		if (!sky) { super.renderBackground(ctx, mouseX, mouseY, delta); return; }
+		// a soft shade at the bottom and top so text reads on bright skies too
+		int h = height;
+		ctx.fillGradient(0, 0, width, h / 4, 0x40000000, 0x00000000);
+		ctx.fillGradient(0, h * 3 / 5, width, h, 0x00000000, 0x66000000);
 	}
 
 	private void pollSong() {
@@ -133,37 +109,34 @@ public class LemonTitleScreen extends Screen {
 	@Override
 	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
 		hits.clear();
-		super.render(ctx, mouseX, mouseY, delta); // panorama, blur and the skin
+		super.render(ctx, mouseX, mouseY, delta); // background and the skin
 		MinecraftClient mc = MinecraftClient.getInstance();
 		p = Paint.begin(ctx);
 		mx = p.mx(mouseX); my = p.mx(mouseY);
-		float t = Ui.easeOut((Util.getMeasuringTimeMs() - openedAt) / 260f);
-		float rise = (1 - t) * p.d(10);
+		long now = Util.getMeasuringTimeMs();
+		float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1000f);
+		lastFrame = now;
+		float t = Ui.easeOut((now - openedAt) / 260f);
 		float m = p.d(32);
 
-		// a soft shade on the right so the card reads on any panorama
-		for (int i = 0; i < 24; i++) {
-			float f = i / 24f;
-			p.rect(p.w * (0.5f + 0.5f * f), 0, p.w * 0.5f / 24f + 1, p.h, 0, Ui.alpha(0xFF000000, 0.32f * f * t));
-		}
-
-		// wordmark
-		float ls = p.d(26);
-		p.logo(m, m, ls);
+		// wordmark, as in the launcher: the lemon, LEMON in heavy yellow, CLIENT in light grey
+		float ls = p.d(30);
+		p.logo(m, m - p.d(2), ls);
+		int big = Math.min(36, Math.round(p.d(22))); // the ui family stops at 36 px
+		float cy = m - p.d(2) + ls / 2f;
 		float wx = m + ls + p.d(10);
-		float lw = p.textMid("LEMON", wx, m + ls / 2f, 17, Ui.alpha(accent(), t), true);
-		p.textMid(" CLIENT", wx + lw, m + ls / 2f, 17, Ui.alpha(TEXT, t), false);
+		p.textMidPx("lyric", "LEMON", wx, cy, big, Ui.alpha(accent(), t));
+		wx += p.widthPx("lyric", "LEMON", big) + p.d(5);
+		p.textMidPx("ui", "CLIENT", wx, cy, big, Ui.alpha(TEXT2, t));
 
-		// top right: Lemon menu, options, quit
+		// top right: Lemon menu and quit
 		float b = p.d(36), bx = p.w - m - b;
 		iconButton("power", bx, m - p.d(5), b, t, () -> mc.scheduleStop(), "Quit");
 		bx -= b + p.d(8);
-		iconButton("settings", bx, m - p.d(5), b, t, () -> mc.setScreen(new OptionsScreen(this, mc.options)), "Options");
-		bx -= b + p.d(8);
 		iconButton("sliders-horizontal", bx, m - p.d(5), b, t, () -> mc.setScreen(new LemonMenuScreen(this)), "Lemon menu");
 
-		drawPlayCard(mc, t, rise);
-		drawSong(t, rise);
+		drawButtons(mc, now, dt);
+		drawSong(t, (1 - t) * p.d(10));
 
 		// footer
 		String ver = "Minecraft " + SharedConstants.getGameVersion().name() + "  ·  Fabric";
@@ -176,6 +149,34 @@ public class LemonTitleScreen extends Screen {
 		p.end();
 	}
 
+	private void drawButtons(MinecraftClient mc, long now, float dt) {
+		String[] labels = { "Singleplayer", "Multiplayer", "Options" };
+		String[] icons = { "box", "globe", "settings" };
+		Runnable[] actions = {
+			() -> mc.setScreen(new SelectWorldScreen(this)),
+			() -> mc.setScreen(new MultiplayerScreen(this)),
+			() -> mc.setScreen(new OptionsScreen(this, mc.options)),
+		};
+		float w = p.d(BTN_W), h = p.d(BTN_H), gap = p.d(BTN_GAP);
+		float x = p.w / 2f - w / 2f;
+		float y = blockTop(p.h, p.u) + p.d(SKIN_H + SKIN_GAP);
+		for (int i = 0; i < 3; i++) {
+			// each button rises in a little after the one above it
+			float in = Ui.easeOut((now - openedAt - 60 - i * 45) / 240f);
+			float by = y + i * (h + gap) + (1 - in) * p.d(12);
+			boolean hv = in > 0.9f && hover(x, by, x + w, by + h);
+			hoverAnim[i] = Ui.approach(hoverAnim[i], hv ? 1 : 0, dt, 16f);
+			float a = hoverAnim[i];
+			p.shadow(x, by, w, h, p.d(12), p.d(18), (int) (70 * in));
+			int fill = Ui.mix(BUTTON, accent(), a);
+			p.panel(x, by, w, h, p.d(12), Ui.alpha(fill, in), Ui.alpha(Ui.mix(LINE, accent(), a), in));
+			int ink = Ui.mix(TEXT, ON_ACCENT, a);
+			p.icon(icons[i], x + p.d(26), by + h / 2f, 17, Ui.alpha(Ui.mix(TEXT2, ON_ACCENT, a), in));
+			p.textCenteredMid(labels[i], x + w / 2f, by + h / 2f, 16, Ui.alpha(ink, in), true);
+			hit(x, by, x + w, by + h, actions[i]);
+		}
+	}
+
 	private void iconButton(String icon, float x, float y, float s, float t, Runnable action, String label) {
 		boolean h = hover(x, y, x + s, y + s);
 		p.panel(x, y, s, s, p.d(10), Ui.alpha(h ? 0xCC232325 : CARD, t), Ui.alpha(LINE, t));
@@ -186,68 +187,6 @@ public class LemonTitleScreen extends Screen {
 			p.panel(x + s / 2f - tw / 2f - p.d(8), y + s + p.d(6), tw + p.d(16), p.d(24), p.d(6), 0xE6141415, LINE);
 			p.textCenteredMid(label, x + s / 2f, y + s + p.d(18), 12, TEXT, false);
 		}
-	}
-
-	private void drawPlayCard(MinecraftClient mc, float t, float rise) {
-		float cw = p.d(340), pad = p.d(16), rowH = p.d(52), m = p.d(32);
-		List<Entry> list = multiplayerTab ? servers : worlds;
-		int rows = Math.max(1, list.size());
-		float ch = pad + p.d(36) + p.d(12) + rows * (rowH + p.d(6)) + p.d(6) + p.d(48) + pad;
-		float x = p.w - m - cw, y = p.h - m - p.d(28) - ch + rise;
-		p.shadow(x, y, cw, ch, p.d(16), p.d(28), (int) (120 * t));
-		p.panel(x, y, cw, ch, p.d(16), Ui.alpha(CARD, t), Ui.alpha(LINE, t));
-
-		// tabs
-		float tx = x + pad, ty = y + pad, tw = cw - pad * 2, th = p.d(36);
-		p.panel(tx, ty, tw, th, p.d(10), Ui.alpha(0x40000000, t), Ui.alpha(LINE, t));
-		float target = multiplayerTab ? 1 : 0;
-		tabAnim = tabAnim < 0 ? target : Ui.approach(tabAnim, target, 1 / 60f, 18f);
-		float half = (tw - p.d(8)) / 2f;
-		p.rect(tx + p.d(4) + half * tabAnim, ty + p.d(4), half, th - p.d(8), p.d(7), Ui.alpha(accent(), t));
-		String[] names = { "Singleplayer", "Multiplayer" };
-		for (int i = 0; i < 2; i++) {
-			float sx = tx + p.d(4) + half * i;
-			float on = 1 - Math.abs(tabAnim - i);
-			boolean h = hover(sx, ty, sx + half, ty + th);
-			p.textCenteredMid(names[i], sx + half / 2f, ty + th / 2f, 13, Ui.alpha(Ui.mix(h ? TEXT : TEXT2, ON_ACCENT, on), t), true);
-			final boolean mp = i == 1;
-			hit(sx, ty, sx + half, ty + th, () -> multiplayerTab = mp);
-		}
-
-		// rows
-		float ry = ty + th + p.d(12);
-		if (list.isEmpty()) {
-			String msg = multiplayerTab ? (mc.isMultiplayerEnabled() ? "No saved servers yet" : "Multiplayer is off for this account") : (worlds.isEmpty() && worldsLoaded ? "No worlds yet" : "Loading worlds");
-			p.textCenteredMid(msg, x + cw / 2f, ry + rowH / 2f, 13, Ui.alpha(MUTED, t), false);
-			ry += rowH + p.d(6);
-		}
-		for (Entry e : list) {
-			boolean h = hover(x + pad, ry, x + cw - pad, ry + rowH);
-			p.panel(x + pad, ry, cw - pad * 2, rowH, p.d(10), Ui.alpha(h ? ROW_HOVER : ROW, t), Ui.alpha(LINE, t * 0.6f));
-			float ic = p.d(32), ix = x + pad + p.d(10), iy = ry + (rowH - ic) / 2f;
-			p.rect(ix, iy, ic, ic, p.d(8), Ui.alpha(0x26FFFFFF, t));
-			p.icon(multiplayerTab ? "globe" : "box", ix + ic / 2f, iy + ic / 2f, 16, Ui.alpha(TEXT2, t));
-			float textX = ix + ic + p.d(12), maxW = cw - pad * 2 - ic - p.d(56);
-			p.textMid(p.fit(e.title(), maxW, 14, true), textX, ry + rowH / 2f - p.d(8), 14, Ui.alpha(TEXT, t), true);
-			p.textMid(p.fit(e.sub(), maxW, 12, false), textX, ry + rowH / 2f + p.d(10), 12, Ui.alpha(MUTED, t), false);
-			hit(x + pad, ry, x + cw - pad, ry + rowH, e.play());
-			ry += rowH + p.d(6);
-		}
-
-		// play + all
-		float by = ry + p.d(6), bh = p.d(48), allW = p.d(96);
-		float pw = cw - pad * 2 - allW - p.d(8);
-		boolean canPlay = !list.isEmpty();
-		boolean ph = canPlay && hover(x + pad, by, x + pad + pw, by + bh);
-		int fill = canPlay ? (ph ? Ui.mix(accent(), 0xFFFFFFFF, 0.12f) : accent()) : 0x33FFFFFF;
-		p.rect(x + pad, by, pw, bh, p.d(10), Ui.alpha(fill, t));
-		p.textCenteredMid("Play", x + pad + pw / 2f, by + bh / 2f, 16, Ui.alpha(canPlay ? ON_ACCENT : MUTED, t), true);
-		if (canPlay) hit(x + pad, by, x + pad + pw, by + bh, list.get(0).play());
-		float ax = x + cw - pad - allW;
-		boolean ah = hover(ax, by, ax + allW, by + bh);
-		p.panel(ax, by, allW, bh, p.d(10), Ui.alpha(ah ? ROW_HOVER : ROW, t), Ui.alpha(LINE, t));
-		p.textCenteredMid("All", ax + allW / 2f, by + bh / 2f, 14, Ui.alpha(ah ? TEXT : TEXT2, t), true);
-		hit(ax, by, ax + allW, by + bh, () -> mc.setScreen(multiplayerTab ? new MultiplayerScreen(this) : new SelectWorldScreen(this)));
 	}
 
 	private void drawSong(float t, float rise) {

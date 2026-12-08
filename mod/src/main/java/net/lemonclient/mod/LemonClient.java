@@ -59,6 +59,7 @@ public final class LemonClient implements ClientModInitializer {
 			}
 			Emotes.tick(client);
 			net.lemonclient.mod.render.HitColorTexture.tick();
+			net.lemonclient.mod.render.SkyRenderer.tick(client);
 		});
 	}
 

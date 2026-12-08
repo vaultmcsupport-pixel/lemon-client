@@ -22,9 +22,13 @@ async function get(url) {
 
 // One page of search results. Modrinth allows any offset, so paging reaches every project.
 async function search({ type = 'mod', query = '', sort = 'relevance', gameVersion, loader, offset = 0, limit = 50 }) {
-  const facets = [[`project_type:${type}`]];
+  // 'all' searches every kind Lemon can install. Mods and modpacks must fit the loader; resource
+  // packs and shaders have no loader, so they pass that filter by type.
+  const all = type === 'all';
+  const facets = [all ? ['project_type:mod', 'project_type:resourcepack', 'project_type:shader', 'project_type:modpack'] : [`project_type:${type}`]];
   if (gameVersion) facets.push([`versions:${gameVersion}`]);
-  if ((type === 'mod' || type === 'modpack') && loader) facets.push([`categories:${loader}`]);
+  if (all && loader) facets.push([`categories:${loader}`, 'project_type:resourcepack', 'project_type:shader']);
+  else if ((type === 'mod' || type === 'modpack') && loader) facets.push([`categories:${loader}`]);
   const q = new URLSearchParams({
     query,
     index: sort,
@@ -47,6 +51,38 @@ async function search({ type = 'mod', query = '', sort = 'relevance', gameVersio
       type: h.project_type,
     })),
   };
+}
+
+// Everything the project page shows. The description is Markdown (with some HTML); it is turned
+// into HTML here and sanitized in the page before it is shown.
+async function project(id) {
+  const { marked } = require('marked');
+  const p = await get(`${API}/project/${encodeURIComponent(id)}`);
+  let author = null;
+  try {
+    const team = await get(`${API}/project/${encodeURIComponent(id)}/members`);
+    const owner = team.find(m => m.role === 'Owner') || team[0];
+    author = owner && owner.user && owner.user.username;
+  } catch {}
+  return {
+    id: p.id, slug: p.slug, title: p.title, description: p.description, type: p.project_type,
+    icon: p.icon_url || null, downloads: p.downloads, followers: p.followers, author,
+    categories: p.categories || [], loaders: p.loaders || [], gameVersions: p.game_versions || [],
+    license: p.license && (p.license.name || p.license.id), published: p.published, updated: p.updated,
+    links: { source: p.source_url, issues: p.issues_url, wiki: p.wiki_url, discord: p.discord_url, page: `https://modrinth.com/${p.project_type}/${p.slug}` },
+    gallery: (p.gallery || []).map(g => ({ url: g.raw_url || g.url, title: g.title || '' })).slice(0, 12),
+    html: marked.parse(String(p.body || ''), { gfm: true, breaks: false }),
+  };
+}
+
+// Every version of a project, newest first, for the project page.
+async function allVersions(id) {
+  const list = await get(`${API}/project/${encodeURIComponent(id)}/version`);
+  return list.map(v => ({
+    id: v.id, number: v.version_number, name: v.name, type: v.version_type, date: v.date_published,
+    downloads: v.downloads, gameVersions: v.game_versions || [], loaders: v.loaders || [],
+    size: (v.files.find(f => f.primary) || v.files[0] || {}).size || 0,
+  }));
 }
 
 // ---- install index (what we installed, so the UI can show "Installed") ----
@@ -237,4 +273,4 @@ async function installPack(pack, gameDir, onStatus = () => {}) {
   return { files: files.length, fabricApi };
 }
 
-module.exports = { packVersion, readPack, installPack, search, versions, versionById, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };
+module.exports = { project, allVersions, packVersion, readPack, installPack, search, versions, versionById, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };
