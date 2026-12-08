@@ -15,6 +15,7 @@
     "PostEffectPassAccessor",
     "TtfGlyphUploadMixin",
     "TitleScreenSwapMixin",
+    "EmotePropMixin",
     "ShulkerTooltipMixin",
     "VisualsGameRendererMixin",
     "LowFireMixin",

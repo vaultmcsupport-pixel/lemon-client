@@ -147,6 +147,44 @@ public enum Emote {
 			}
 		}
 	},
+	MONEY_FAN("Money Fan", "hand-metal", 0, Perspective.THIRD_PERSON_FRONT) {
+		@Override void pose(Pose p, float t) {
+			float fan = MathHelper.sin(t * 9);
+			// fan held up in front of the chest, flicked side to side
+			p.rightArm(-1.2f + 0.06f * fan, -0.3f + 0.22f * fan, 0.05f);
+			p.leftArm(-0.35f, 0.2f, -0.55f);
+			p.head(0.1f, -0.25f + 0.08f * fan, 0.06f * fan);
+			p.rootYaw = -0.12f;
+			p.rootY = 0.02f * Math.abs(MathHelper.sin(t * 4.5f));
+		}
+		@Override public Prop prop() { return Prop.FAN; }
+		@Override void tick(Fx fx, int tick) {
+			if (tick % 7 == 0) fx.sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 0.35f, 1.6f + fx.rand(0, 0.2f));
+			if (tick % 14 == 5) fx.bill(0.3, 1.3, 0.35);
+			if (tick == 0) fx.sound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 0.9f);
+		}
+	},
+	WHIP("Whip", "power", 0, Perspective.THIRD_PERSON_FRONT) {
+		@Override void pose(Pose p, float t) {
+			float in = Math.min(1, Math.max(0, (t - 0.35f) / 0.4f));
+			float nod = MathHelper.sin(t * 3.2f);
+			// leaning back on the car, arms crossed, one foot over the other
+			p.rightArm(-0.95f * in, -0.75f * in, 0.1f);
+			p.leftArm(-0.85f * in, 0.75f * in, -0.1f);
+			p.rightLeg(0.05f, 0.25f * in, -0.18f * in);
+			p.leftLeg(-0.05f, 0, 0.04f * in);
+			p.head(-0.12f * in + 0.06f * nod, 0.2f * in, 0);
+			p.rootPitch = 0.16f * in;
+		}
+		@Override public Prop prop() { return Prop.CAR; }
+		@Override void tick(Fx fx, int tick) {
+			if (tick == 0) {
+				fx.sound(SoundEvents.BLOCK_PISTON_EXTEND, 0.6f, 0.6f);
+				for (int i = 0; i < 24; i++) fx.particle(ParticleTypes.POOF, fx.rand(-2.2f, 2.2f), fx.rand(0.1f, 1.2f), -1.15 + fx.rand(-0.8f, 0.8f), 0, 0.02, 0);
+			}
+			if (tick == 12 || tick == 16) fx.sound(SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), 0.7f, 0.9f);
+		}
+	},
 	HELICOPTER("Helicopter", "fan", 3200, Perspective.THIRD_PERSON_FRONT) {
 		@Override void pose(Pose p, float t) {
 			float up = Math.min(1, t / 0.25f) * Math.min(1, (3.2f - t) / 0.4f);
@@ -172,6 +210,10 @@ public enum Emote {
 	Emote(String label, String icon, int duration, Perspective view) { this.label = label; this.icon = icon; this.duration = duration; this.view = view; }
 
 	abstract void pose(Pose p, float seconds);
+
+	/** Something the emote shows besides the player: held in the hand or standing in the world. */
+	public enum Prop { NONE, FAN, CAR }
+	public Prop prop() { return Prop.NONE; }
 
 	/** Called once per client tick while playing; tick counts from 0. */
 	void tick(Fx fx, int tick) {}

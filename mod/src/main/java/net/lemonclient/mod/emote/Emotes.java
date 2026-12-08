@@ -76,6 +76,9 @@ public final class Emotes {
 		return w * w * (3 - 2 * w); // smoothstep
 	}
 
+	/** How far in the current emote is, 0 to 1, for props that grow in and shrink away. */
+	public static float weight() { return current == null ? 0 : frame(); }
+
 	/** Called from the player model after vanilla posed it. */
 	public static void apply(BipedEntityModel<?> model) {
 		if (current == null) return;

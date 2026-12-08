@@ -27,6 +27,8 @@ public abstract class PlayerEntityRendererMixin {
 
 	@Inject(method = "updateRenderState(Lnet/minecraft/entity/PlayerLikeEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V", at = @At("TAIL"))
 	private void lemonclient$sneak(PlayerLikeEntity entity, PlayerEntityRenderState state, float tickProgress, CallbackInfo ci) {
-		if (lemonclient$mine(state.id) && Emotes.sneaking()) state.isInSneakingPose = true;
+		if (!lemonclient$mine(state.id)) return;
+		if (Emotes.sneaking()) state.isInSneakingPose = true;
+		if (entity instanceof net.minecraft.entity.LivingEntity l) net.lemonclient.mod.emote.Props.hand(l, state);
 	}
 }
