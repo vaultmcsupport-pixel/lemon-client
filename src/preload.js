@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('lemon', {
   onUpdate: on('update:status'),
   onMaxed: on('win:maxed'),
   onStatus: on('launch:status'),
+  onPackSync: on('pack:sync'),
+  onPackSynced: on('pack:synced'),
   onProgress: on('launch:progress'),
   onLog: on('launch:log'),
 });

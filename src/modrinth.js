@@ -160,7 +160,8 @@ function uninstall(projectId, gameDir) {
   const idx = readIndex(gameDir);
   const e = idx[projectId];
   if (e) {
-    try { fs.unlinkSync(path.join(gameDir, e.folder, e.file)); } catch {}
+    try { fs.unlinkSync(path.join(gameDir, e.folder, e.file)); }
+    catch (err) { if (err.code !== 'ENOENT') throw new Error(`Could not remove ${e.title || e.file}. Close Minecraft and try again`); }
     delete idx[projectId];
     writeIndex(gameDir, idx);
   }

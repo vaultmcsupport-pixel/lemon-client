@@ -81,6 +81,8 @@ app.whenReady().then(() => {
   // Check GitHub Releases every time the launcher starts.
   win.webContents.once('did-finish-load', () => {
     updater = startUpdater((ch, payload) => { lastUpdateStatus = payload; send(ch, payload); });
+    // Bring every Fabric instance in line with the pack now, not only when Play is pressed.
+    setTimeout(async () => { for (const i of instances.list()) await syncInBackground(i.id); }, 1500);
   });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
@@ -181,7 +183,28 @@ ipcMain.handle('instances:create', (_e, opts) => {
   if (!o.version) throw new Error('Pick a Minecraft version.');
   return instances.create({ name: o.name, version: o.version, loader: o.loader, pack: o.pack, graphics: o.graphics, features: o.features || {} });
 });
-ipcMain.handle('instances:update', (_e, id, patch) => instances.update(id, patch || {}));
+ipcMain.handle('instances:update', (_e, id, patch) => {
+  const inst = instances.update(id, patch || {});
+  syncInBackground(id);
+  return inst;
+});
+
+// ---- pack sync outside of launching ----
+// One sync per instance at a time; never while a game runs, because Windows keeps its jars locked.
+const syncing = new Map();
+function syncInBackground(id) {
+  if (syncing.has(id)) return syncing.get(id);
+  const p = (async () => {
+    const inst = instances.get(id);
+    if (!inst || inst.loader !== 'fabric' || gameRunning) return;
+    try {
+      await pack.sync(inst, instDir(inst), userData(), text => send('pack:sync', { id, text }));
+    } catch (e) { console.error('pack sync', e); }
+    send('pack:synced', { id });
+  })().finally(() => syncing.delete(id));
+  syncing.set(id, p);
+  return p;
+}
 ipcMain.handle('instances:remove', (_e, id) => {
   const r = instances.remove(id);
   if (store.get('instance') === id) store.set({ instance: instances.list()[0]?.id || null });
@@ -238,6 +261,7 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     if (loader === 'fabric') {
       send('launch:status', { stage: 'loader', text: 'Installing Fabric…' });
       custom = await ensureFabric(versionId, gameDir());
+      await syncing.get(inst.id);
       const r = await pack.sync(inst, dir, userData(), t => send('launch:status', { stage: 'mods', text: t }));
       if (r.skipped.length) send('launch:log', `Lemon: not available for ${versionId}: ${r.skipped.join(', ')}\n`);
       pack.writeBranding(dir, versionId);

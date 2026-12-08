@@ -446,6 +446,17 @@ async function play() {
 }
 $('#play').onclick = play;
 
+// Background pack sync: show what it is doing, then refresh what is on screen.
+L.onPackSync(({ text }) => { if (!busy) setStatus(text); });
+L.onPackSynced(({ id }) => {
+  if (!busy) setStatus('Ready');
+  loadInstances().then(() => {
+    renderHome();
+    const inst = detailId === id && instances.find(i => i.id === id);
+    if (inst) renderDetail(inst);
+  });
+});
+
 L.onStatus(({ stage, text }) => {
   setStatus(text);
   if (stage === 'started' || stage === 'running') {

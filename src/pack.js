@@ -71,7 +71,7 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
   for (const [id, e] of Object.entries(idx)) {
     if (e.pack === true && !wantIds.has(id)) {
       onStatus(`Removing ${e.title || e.file}`);
-      modrinth.uninstall(id, dir);
+      try { modrinth.uninstall(id, dir); } catch { skipped.push(e.title || e.file); }
     }
   }
 
@@ -99,7 +99,35 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
   if (lemonMod) {
     try { installLemonMod(dir); } catch (e) { skipped.push('Lemon Client mod'); }
   }
+  await pruneDeps(dir, onStatus);
   return { skipped, revision: m.revision };
+}
+
+// Removes dependencies Lemon pulled in that nothing installed still requires (for example a
+// library left behind after the mod that needed it was dropped). If Modrinth cannot be reached,
+// nothing is removed.
+async function pruneDeps(dir, onStatus) {
+  const idx = modrinth.readIndex(dir);
+  const need = new Set(), seen = new Set();
+  let level = Object.keys(idx).filter(id => idx[id].pack !== 'dep');
+  while (level.length) {
+    const next = [];
+    const lookups = await pool(level.filter(id => !seen.has(id)), 6, async id => {
+      seen.add(id);
+      const e = idx[id];
+      if (!e || !e.versionId || e.versionId === 'bundled') return [];
+      const v = await modrinth.get(`${modrinth.API}/version/${encodeURIComponent(e.versionId)}`);
+      return (v.dependencies || []).filter(d => d.dependency_type === 'required' && d.project_id).map(d => d.project_id);
+    }).catch(() => null);
+    if (!lookups) return;
+    for (const ids of lookups) for (const id of ids) { need.add(id); if (!seen.has(id)) next.push(id); }
+    level = next;
+  }
+  for (const [id, e] of Object.entries(idx)) {
+    if (e.pack !== 'dep' || need.has(id)) continue;
+    onStatus(`Removing ${e.title || e.file}`);
+    try { modrinth.uninstall(id, dir); } catch {}
+  }
 }
 
 // Copies the bundled mod in when it is missing or different. Read and write instead of
