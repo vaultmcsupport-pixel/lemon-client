@@ -7,172 +7,245 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="titlebar">
-    <div class="brand"><img src="../../assets/icon.png" alt="" /><span>Lemon Client</span></div>
-    <div class="win-buttons">
-      <button id="btn-min" title="Minimize" aria-label="Minimize window"><svg viewBox="0 0 10 10"><path d="M1 5h8" /></svg></button>
-      <button id="btn-max" title="Maximize" aria-label="Maximize window"><svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" /></svg></button>
-      <button id="btn-close" class="close" title="Close" aria-label="Close Lemon Client"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" /></svg></button>
-    </div>
-  </header>
+  <div class="backdrop" id="backdrop"><img id="backdrop-img" alt="" /></div>
+  <div class="dragbar"></div>
 
-  <div class="update-banner" id="update-banner" role="status" hidden>
-    <span id="update-text"></span>
-    <button id="update-restart" class="btn">Restart and update</button>
-  </div>
-
-  <div class="layout">
+  <div class="shell" id="shell">
+    <!-- SIDEBAR -->
     <nav class="sidebar" aria-label="Main">
-      <button class="nav active" data-page="home">
-        <svg class="ico" viewBox="0 0 16 16"><path d="M2 7.5 8 2.5l6 5V14H10V10H6v4H2z" /></svg>Play
-      </button>
-      <button class="nav" data-page="browse">
-        <svg class="ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></svg>Browse
-      </button>
-      <button class="nav" data-page="themes">
-        <svg class="ico" viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 0 0 12c1 0 1.3-.8.9-1.6-.5-.9.1-1.9 1.1-1.9H12a2 2 0 0 0 2-2A6 6 0 0 0 8 2z" /><circle cx="5" cy="7" r=".9" /><circle cx="8" cy="5" r=".9" /><circle cx="11" cy="7" r=".9" /></svg>Themes
-      </button>
-      <button class="nav" data-page="settings">
-        <svg class="ico" viewBox="0 0 16 16"><path d="M2 4h7M12 4h2M2 12h2M7 12h7" /><circle cx="10.5" cy="4" r="1.5" /><circle cx="5.5" cy="12" r="1.5" /></svg>Settings
-      </button>
+      <div class="wordmark"><img src="../../assets/icon.png" alt="" /><span>LEMON</span><em>CLIENT</em></div>
+
+      <label class="search">
+        <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></svg>
+        <input id="search" type="text" placeholder="Search Modrinth" aria-label="Search Modrinth" />
+        <kbd>Ctrl K</kbd>
+      </label>
+
+      <div class="nav-label">Play</div>
+      <button class="nav active" data-page="home"><svg viewBox="0 0 16 16"><path d="M2 7.5 8 2.5l6 5V14H10V10H6v4H2z" /></svg>Home</button>
+      <button class="nav" data-page="instances"><svg viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" /><rect x="9" y="2" width="5" height="5" /><rect x="2" y="9" width="5" height="5" /><rect x="9" y="9" width="5" height="5" /></svg>Instances</button>
+      <button class="nav" data-page="browse"><svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" /></svg>Browse</button>
+
+      <div class="nav-label">Customize</div>
+      <button class="nav" data-page="themes"><svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3-7 7H3.5v-3z" /><path d="M9 4l3 3" /></svg>Themes</button>
+      <button class="nav" data-page="settings"><svg viewBox="0 0 16 16"><path d="M2 4h7M12 4h2M2 12h2M7 12h7" /><circle cx="10.5" cy="4" r="1.5" /><circle cx="5.5" cy="12" r="1.5" /></svg>Settings</button>
+
       <div class="spacer"></div>
       <div class="account" id="account"></div>
     </nav>
 
-    <main>
-      <!-- PLAY -->
-      <section class="page active" id="page-home">
-        <div class="stage">
-          <div class="slot skin-slot"><img id="skin" alt="Your Minecraft skin" /></div>
-          <div class="stage-info">
-            <h1 id="summary-title">Minecraft</h1>
-            <p class="sub" id="summary-sub"></p>
-            <div class="inv-head"><span>Installed from Modrinth</span><span id="inv-count" class="meta"></span></div>
-            <div class="inv" id="inv"></div>
-            <div class="inv-empty" id="inv-empty" hidden>
-              <p class="sub">Nothing installed yet</p>
-              <button class="btn-2" id="go-browse">Browse Modrinth</button>
+    <!-- MAIN -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="hist">
+          <button id="back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg></button>
+          <button id="fwd" aria-label="Forward"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" /></svg></button>
+        </div>
+        <h1 id="page-title">Home</h1>
+        <div class="grow"></div>
+        <div class="win-buttons">
+          <button id="btn-min" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M1 5h8" /></svg></button>
+          <button id="btn-max" aria-label="Maximize"><svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" /></svg></button>
+          <button id="btn-close" class="close" aria-label="Close Lemon Client"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" /></svg></button>
+        </div>
+      </header>
+
+      <div class="update-banner" id="update-banner" role="status" hidden>
+        <span id="update-text"></span>
+        <button id="update-restart" class="btn sm">Restart and update</button>
+      </div>
+
+      <main id="main">
+        <!-- HOME -->
+        <section class="page active" id="page-home" data-title="Home">
+          <div class="hero">
+            <div class="hero-info">
+              <div class="eyebrow" id="hero-eyebrow">Selected instance</div>
+              <h2 id="hero-name">Loading</h2>
+              <div class="chips" id="hero-chips"></div>
+              <div class="hero-actions">
+                <button id="play" class="btn play">Play</button>
+                <button id="hero-manage" class="btn-2">Manage</button>
+              </div>
+              <div class="progress-wrap" aria-live="polite">
+                <div class="progress-text"><span id="status-text">Ready</span><span id="progress-pct" class="mono"></span></div>
+                <div class="progress" role="progressbar" aria-label="Launch progress"><div class="bar" id="bar"></div></div>
+              </div>
+            </div>
+            <div class="hero-skin"><img id="skin" alt="Your Minecraft skin" /></div>
+          </div>
+
+          <div class="group-head"><h3>Your instances</h3><button class="link" id="home-new">New instance</button></div>
+          <div class="inst-strip" id="inst-strip"></div>
+
+          <div class="group-head"><h3>In this instance</h3><span class="meta" id="inv-count"></span></div>
+          <div class="inv" id="inv"></div>
+
+          <details class="log">
+            <summary>Game log</summary>
+            <pre id="log"></pre>
+          </details>
+        </section>
+
+        <!-- INSTANCES -->
+        <section class="page" id="page-instances" data-title="Instances">
+          <div id="inst-list-view">
+            <div class="inst-grid" id="inst-grid"></div>
+          </div>
+          <div id="inst-detail" hidden>
+            <div class="detail-head">
+              <div class="inst-tile big" id="d-tile"></div>
+              <div class="grow">
+                <input id="d-name" class="title-input" aria-label="Instance name" maxlength="48" />
+                <div class="chips" id="d-chips"></div>
+              </div>
+              <button class="btn" id="d-play">Play</button>
+            </div>
+
+            <div class="group-head"><h3>Game</h3></div>
+            <div class="rows">
+              <div class="srow"><svg viewBox="0 0 16 16"><path d="M8 2v6l3.5 2" /><circle cx="8" cy="8" r="6" /></svg><div><b>Minecraft version</b><p>Changing it updates the Lemon mods on the next launch</p></div>
+                <select id="d-version" aria-label="Minecraft version"></select></div>
+              <div class="srow" id="d-loader-row"><svg viewBox="0 0 16 16"><path d="M3 3h10v10H3z" /><path d="M6 6h4v4H6z" /></svg><div><b>Loader</b><p>Fabric runs mods, shaders and the Lemon features</p></div>
+                <div class="seg" id="d-loader"><button data-v="vanilla">Vanilla</button><button data-v="fabric">Fabric</button></div></div>
+            </div>
+
+            <div class="group-head"><h3>Graphics</h3></div>
+            <div class="rows">
+              <div class="srow"><svg viewBox="0 0 16 16"><path d="M2 12 6 7l3 3 5-6" /></svg><div><b>Graphics API</b><p id="d-gfx-desc"></p></div>
+                <div class="seg" id="d-graphics"><button data-v="opengl">OpenGL</button><button data-v="vulkan">Vulkan</button></div></div>
+              <div class="srow"><svg viewBox="0 0 16 16"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z" /></svg><div><b>Performance mods</b><p>Sodium or VulkanMod, Lithium, C2ME, FerriteCore and more, kept up to date for you</p></div>
+                <label class="switch"><input type="checkbox" id="d-perf" /><i></i></label></div>
+            </div>
+
+            <div id="d-pack-group">
+              <div class="group-head"><h3>Lemon's Official Modpack</h3><span class="meta" id="d-pack-rev"></span></div>
+              <div class="rows" id="d-features"></div>
+            </div>
+
+            <div class="group-head"><h3>Content</h3><button class="link" id="d-browse">Add from Modrinth</button></div>
+            <div class="content-list" id="d-content"></div>
+
+            <div class="detail-foot">
+              <button class="btn-2" id="d-folder">Open folder</button>
+              <div class="grow"></div>
+              <button class="danger" id="d-delete">Delete instance</button>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="launch-bar">
-          <div class="field">
-            <label for="version">Version</label>
-            <select id="version"></select>
-            <label class="check"><input type="checkbox" id="snapshots" /> Show snapshots</label>
+        <!-- BROWSE -->
+        <section class="page" id="page-browse" data-title="Browse">
+          <div class="browse-head">
+            <div class="tabs" id="browse-tabs" role="tablist">
+              <button class="tab active" role="tab" data-type="mod">Mods</button>
+              <button class="tab" role="tab" data-type="resourcepack">Resource packs</button>
+              <button class="tab" role="tab" data-type="shader">Shaders</button>
+            </div>
+            <div class="browse-filters">
+              <input type="text" id="b-query" placeholder="Search Modrinth" aria-label="Search Modrinth" />
+              <select id="b-sort" aria-label="Sort by">
+                <option value="relevance">Relevance</option>
+                <option value="downloads">Downloads</option>
+                <option value="follows">Follows</option>
+                <option value="newest">Newest</option>
+                <option value="updated">Recently updated</option>
+              </select>
+              <select id="b-target" aria-label="Install into instance"></select>
+            </div>
+            <div class="b-meta"><span id="b-count"></span><span id="b-hint"></span></div>
           </div>
-          <div class="field">
-            <label for="loader">Loader</label>
-            <select id="loader">
-              <option value="vanilla">Vanilla</option>
-              <option value="fabric">Fabric (for mods and shaders)</option>
-            </select>
-          </div>
-          <div class="progress-wrap" aria-live="polite">
-            <div class="progress-text"><span id="status-text">Ready</span><span id="progress-pct"></span></div>
-            <div class="progress" role="progressbar" aria-label="Launch progress"><div class="bar" id="bar"></div></div>
-          </div>
-          <button id="play" class="btn play">Play</button>
-        </div>
+          <div class="results" id="b-results"></div>
+          <div class="b-more" id="b-more"></div>
+        </section>
 
-        <details class="log">
-          <summary>Game log</summary>
-          <pre id="log"></pre>
-        </details>
-      </section>
+        <!-- THEMES -->
+        <section class="page" id="page-themes" data-title="Themes">
+          <div class="theme-grid" id="theme-grid"></div>
 
-      <!-- BROWSE -->
-      <section class="page" id="page-browse">
-        <div class="browse-head">
-          <div class="tabs" id="browse-tabs" role="tablist">
-            <button class="tab active" role="tab" data-type="mod">Mods</button>
-            <button class="tab" role="tab" data-type="resourcepack">Resource packs</button>
-            <button class="tab" role="tab" data-type="shader">Shaders</button>
+          <div class="group-head"><h3>General</h3></div>
+          <div class="rows">
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3-7 7H3.5v-3z" /></svg><div><b>Accent colour</b><p>Play button, selection and highlights</p></div>
+              <label class="color-btn"><input type="color" id="theme-accent" /><span id="theme-accent-hex" class="mono"></span></label></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" /></svg><div><b>Background colour</b><p>Every surface, line and text colour is worked out from it</p></div>
+              <label class="color-btn neutral"><input type="color" id="theme-bg" /><span id="theme-bg-hex" class="mono"></span></label></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v3h3" /></svg><div><b>Animations</b><p>Turns every animation in Lemon Client on or off</p></div>
+              <label class="switch"><input type="checkbox" id="ui-motion" /><i></i></label></div>
           </div>
-          <div class="browse-filters">
-            <input type="text" id="b-query" placeholder="Search Modrinth" aria-label="Search Modrinth" />
-            <select id="b-sort" aria-label="Sort by">
-              <option value="relevance">Relevance</option>
-              <option value="downloads">Downloads</option>
-              <option value="follows">Follows</option>
-              <option value="newest">Newest</option>
-              <option value="updated">Recently updated</option>
-            </select>
-            <select id="b-version" aria-label="Minecraft version"></select>
-          </div>
-          <div class="b-meta"><span id="b-count"></span><span id="b-hint"></span></div>
-        </div>
-        <div class="results" id="b-results"></div>
-        <div class="b-more" id="b-more"></div>
-      </section>
 
-      <!-- THEMES -->
-      <section class="page" id="page-themes">
-        <h2>Themes</h2>
-        <div class="theme-grid" id="theme-grid"></div>
-        <div class="card">
-          <h3>Custom</h3>
-          <p class="hint">Pick a background and an accent, every other colour is worked out from them</p>
-          <div class="row">
-            <label for="theme-bg" class="lbl">Background</label>
-            <input type="color" id="theme-bg" />
-            <code id="theme-bg-hex"></code>
+          <div class="group-head"><h3>Interface</h3></div>
+          <div class="rows">
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M14 10v4h-4M2 2l5 5M14 14 9 9" /></svg><div><b>UI scale</b><p>Size of the whole interface in percent</p></div>
+              <div class="slider"><input type="range" id="ui-scale" min="80" max="130" step="5" /><output id="ui-scale-v" class="mono"></output></div></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" /><path d="M8 2.5v11" /></svg><div><b>Reduce transparency</b><p>Makes panels solid and turns off the background blur</p></div>
+              <label class="switch"><input type="checkbox" id="ui-solid" /><i></i></label></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" /><path d="m2 11 4-3 3 2 5-4" /></svg><div><b>Background</b><p>Your newest in-game screenshot, or a plain colour</p></div>
+              <div class="seg" id="ui-bg"><button data-v="screenshot">Screenshot</button><button data-v="solid">Solid</button></div></div>
           </div>
-          <div class="row">
-            <label for="theme-accent" class="lbl">Accent</label>
-            <input type="color" id="theme-accent" />
-            <code id="theme-accent-hex"></code>
+
+          <div class="group-head"><h3>Animations</h3></div>
+          <div class="rows">
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M3 8h10" /></svg><div><b>Reduced motion</b><p>Replaces sliding and scaling with quick fades</p></div>
+              <label class="switch"><input type="checkbox" id="ui-reduced" /><i></i></label></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" /><path d="M6 3v10" /></svg><div><b>Page animations</b><p>Animate between pages</p></div>
+              <label class="switch"><input type="checkbox" id="ui-pageanim" /><i></i></label></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" /><path d="M8 4.5V8h3" /></svg><div><b>Animation time</b><p>How long animations take, in seconds</p></div>
+              <div class="slider"><input type="range" id="ui-speed" min="0.08" max="0.5" step="0.02" /><output id="ui-speed-v" class="mono"></output></div></div>
           </div>
-          <div class="row"><button class="ghost" id="theme-reset">Reset to Graphite</button></div>
-        </div>
-      </section>
 
-      <!-- SETTINGS -->
-      <section class="page" id="page-settings">
-        <h2>Settings</h2>
-
-        <div class="card">
-          <h3>Memory</h3>
-          <div class="row">
-            <label for="ram">Max RAM</label>
-            <input type="range" id="ram" min="1024" max="16384" step="512" />
-            <span id="ram-label" class="value"></span>
+          <div class="group-head"><h3>Advanced</h3></div>
+          <div class="rows">
+            <div class="srow"><svg viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" /></svg><div><b>Page opacity</b><p>How solid the main panel is over the background</p></div>
+              <div class="slider"><input type="range" id="ui-panel" min="40" max="100" step="1" /><output id="ui-panel-v" class="mono"></output></div></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><rect x="2" y="2" width="4" height="12" /><path d="M8 2h6v12H8" /></svg><div><b>Sidebar opacity</b><p>How solid the sidebar is</p></div>
+              <div class="slider"><input type="range" id="ui-side" min="0" max="100" step="1" /><output id="ui-side-v" class="mono"></output></div></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2" /><circle cx="8" cy="8" r="5.5" /></svg><div><b>Background blur</b><p>Blur strength behind the panels, in pixels</p></div>
+              <div class="slider"><input type="range" id="ui-blur" min="0" max="48" step="1" /><output id="ui-blur-v" class="mono"></output></div></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v3h3" /></svg><div><b>Reset appearance</b><p>Graphite theme and default interface settings</p></div>
+              <button class="btn-2" id="theme-reset">Reset</button></div>
           </div>
-        </div>
+        </section>
 
-        <div class="card">
-          <h3>Game folder</h3>
-          <div class="row">
-            <input type="text" id="gamedir" readonly aria-label="Game folder" />
-            <button class="ghost" id="pick-dir">Change</button>
-            <button class="ghost" id="reset-dir">Reset</button>
-            <button class="ghost" id="open-dir">Open</button>
+        <!-- SETTINGS -->
+        <section class="page" id="page-settings" data-title="Settings">
+          <div class="group-head"><h3>Game</h3></div>
+          <div class="rows">
+            <div class="srow"><svg viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="6" /><path d="M5 5v6M8 5v6M11 5v6" /></svg><div><b>Memory</b><p>Most RAM the game may use. 4 to 8 GB suits most modpacks</p></div>
+              <div class="slider"><input type="range" id="ram" min="1024" max="16384" step="512" /><output id="ram-label" class="mono"></output></div></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M5 2c0 2 2 2 2 4M8 2c0 2 2 2 2 4M3 8h9v2a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" /></svg><div><b>Java</b><p>Leave empty to download the right Java for each version</p></div>
+              <input type="text" id="java" class="wide" aria-label="Java path" placeholder="Automatic" /></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M2 4h4l1.5 1.5H14V13H2z" /></svg><div><b>Shared game files</b><p id="gamedir"></p></div>
+              <div class="btns"><button class="btn-2" id="open-dir">Open</button><button class="btn-2" id="pick-dir">Change</button><button class="ghost" id="reset-dir">Reset</button></div></div>
           </div>
-        </div>
 
-        <div class="card">
-          <h3>Java</h3>
-          <div class="row">
-            <input type="text" id="java" aria-label="Java path" placeholder="Automatic: downloads the right Java for each version (recommended)" />
+          <div class="group-head"><h3>Launcher</h3></div>
+          <div class="rows">
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M2 8h12M9 3l5 5-5 5" /></svg><div><b>Hide while playing</b><p>Lemon Client hides when the game starts and closes with it</p></div>
+              <label class="switch"><input type="checkbox" id="close-on-launch" /><i></i></label></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" /></svg><div><b>Updates</b><p id="update-line">Checks GitHub every time Lemon Client starts</p></div>
+              <div class="btns"><span id="app-version" class="mono meta"></span><button class="btn-2" id="check-updates">Check now</button></div></div>
           </div>
-        </div>
+        </section>
+      </main>
+    </div>
+  </div>
 
-        <div class="card">
-          <h3>Launcher</h3>
-          <label class="check"><input type="checkbox" id="close-on-launch" /> Hide launcher while playing</label>
-        </div>
-
-        <div class="card">
-          <h3>Updates</h3>
-          <div class="row">
-            <span id="app-version" class="value"></span>
-            <span id="update-line" class="hint grow"></span>
-            <button class="ghost" id="check-updates">Check now</button>
-          </div>
-        </div>
-      </section>
-    </main>
+  <!-- NEW INSTANCE -->
+  <div class="modal" id="new-modal" hidden>
+    <div class="dialog" role="dialog" aria-labelledby="new-title">
+      <h2 id="new-title">New instance</h2>
+      <label class="field"><span>Name</span><input id="n-name" maxlength="48" placeholder="My instance" /></label>
+      <label class="field"><span>Minecraft version</span><select id="n-version"></select></label>
+      <label class="check-row"><input type="checkbox" id="n-snaps" /> Show snapshots</label>
+      <div class="field"><span>Start from</span>
+        <div class="seg full" id="n-kind"><button data-v="pack">Lemon modpack</button><button data-v="fabric">Fabric</button><button data-v="vanilla">Vanilla</button></div>
+        <p class="hint" id="n-kind-hint"></p>
+      </div>
+      <div class="dialog-foot">
+        <button class="ghost" id="n-cancel">Cancel</button>
+        <button class="btn" id="n-create">Create</button>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="alert"></div>

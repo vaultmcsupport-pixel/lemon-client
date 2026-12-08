@@ -64,11 +64,14 @@ function installedIds(gameDir) {
 }
 
 // Newest version of a project that fits the game version (and loader, for mods).
-async function pickVersion(projectId, type, gameVersion, loader) {
+// pin: an exact version_number from the pack manifest, so pack mods that depend
+// on each other's exact versions never drift apart.
+async function pickVersion(projectId, type, gameVersion, loader, pin) {
   const q = new URLSearchParams();
   if (gameVersion) q.set('game_versions', JSON.stringify([gameVersion]));
   if (type === 'mod' && loader) q.set('loaders', JSON.stringify([loader]));
   const versions = await get(`${API}/project/${encodeURIComponent(projectId)}/version?${q}`);
+  if (pin) return versions.find(v => v.version_number === pin) || null;
   return versions.find(v => v.version_type === 'release') || versions[0] || null;
 }
 
@@ -87,13 +90,14 @@ async function downloadFile(file, destDir) {
 }
 
 // Install a project and, for mods, every required dependency.
-async function install({ projectId, type, gameVersion, loader, gameDir, onStatus = () => {} }, seen = new Set()) {
+// pack: true for Official Modpack mods, 'dep' for what they pulled in. Lets pack sync remove only its own files.
+async function install({ projectId, type, gameVersion, loader, gameDir, onStatus = () => {}, version: preset, pack }, seen = new Set()) {
   if (seen.has(projectId)) return [];
   seen.add(projectId);
   const idx = readIndex(gameDir);
   const folder = FOLDERS[type] || 'mods';
 
-  const version = await pickVersion(projectId, type, gameVersion, loader);
+  const version = preset || await pickVersion(projectId, type, gameVersion, loader);
   if (!version) {
     throw new Error(`No version for ${gameVersion || 'this version'}${type === 'mod' && loader ? ` on ${loader}` : ''}`);
   }
@@ -110,7 +114,7 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
   const name = await downloadFile(file, path.join(gameDir, folder));
   let meta = {};
   try { const p = await get(`${API}/project/${encodeURIComponent(projectId)}`); meta = { title: p.title, icon: p.icon_url || null }; } catch {}
-  idx[projectId] = { file: name, folder, type, ...meta, versionId: version.id, gameVersion, loader: type === 'mod' ? loader : null };
+  idx[projectId] = { file: name, folder, type, ...meta, versionId: version.id, gameVersion, loader: type === 'mod' ? loader : null, ...(pack ? { pack } : {}) };
   writeIndex(gameDir, idx);
   installed.push(projectId);
 
@@ -119,7 +123,7 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
       if (dep.dependency_type !== 'required' || !dep.project_id) continue;
       if (installedIds(gameDir).includes(dep.project_id)) continue;
       try {
-        installed.push(...await install({ projectId: dep.project_id, type: 'mod', gameVersion, loader, gameDir, onStatus }, seen));
+        installed.push(...await install({ projectId: dep.project_id, type: 'mod', gameVersion, loader, gameDir, onStatus, pack: pack ? 'dep' : undefined }, seen));
       } catch (e) {
         onStatus(`Dependency ${dep.project_id} skipped: ${e.message}`);
       }
@@ -132,7 +136,7 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
 function installedList(gameDir) {
   const idx = readIndex(gameDir);
   return installedIds(gameDir).reverse().map(id => ({
-    id, title: idx[id].title || idx[id].file, icon: idx[id].icon || null, type: idx[id].type || 'mod',
+    id, title: idx[id].title || idx[id].file, icon: idx[id].icon || null, type: idx[id].type || 'mod', pack: idx[id].pack || null,
   }));
 }
 
@@ -147,4 +151,4 @@ function uninstall(projectId, gameDir) {
   return true;
 }
 
-module.exports = { search, install, uninstall, installedIds, installedList };
+module.exports = { search, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };

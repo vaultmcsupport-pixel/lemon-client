@@ -1,0 +1,222 @@
+{
+  "name": "Lemon's Official Modpack",
+  "revision": 2,
+  "recommendedVersion": "1.21.11",
+  "notes": "Mods are referenced by Modrinth project id and downloaded from Modrinth at launch. Nothing is re-hosted. group: core = every Fabric instance (unless performance is switched off), pack = Official Modpack instances only. graphics: only for that renderer. feature: user can switch it off per instance.",
+  "mods": [
+    {
+      "id": "P7dR8mSH",
+      "name": "Fabric API",
+      "group": "core",
+      "pins": {
+        "1.21.11": "0.141.7+1.21.11"
+      }
+    },
+    {
+      "id": "mOgUt4GM",
+      "name": "Mod Menu",
+      "group": "core",
+      "pins": {
+        "1.21.11": "17.0.1"
+      }
+    },
+    {
+      "id": "RGH5gtzF",
+      "name": "Custom Window Title",
+      "group": "core",
+      "role": "branding",
+      "pins": {
+        "1.21.11": "1.4.3"
+      }
+    },
+    {
+      "id": "gvQqBUqZ",
+      "name": "Lithium",
+      "group": "core",
+      "pins": {
+        "1.21.11": "mc1.21.11-0.21.4-fabric"
+      }
+    },
+    {
+      "id": "uXXizFIs",
+      "name": "FerriteCore",
+      "group": "core",
+      "pins": {
+        "1.21.11": "8.2.0-fabric"
+      }
+    },
+    {
+      "id": "fQEb0iXm",
+      "name": "Krypton",
+      "group": "core",
+      "pins": {
+        "1.21.11": "0.2.10"
+      }
+    },
+    {
+      "id": "AANobbMI",
+      "name": "Sodium",
+      "group": "core",
+      "graphics": "opengl",
+      "pins": {
+        "1.21.11": "mc1.21.11-0.8.14-fabric"
+      }
+    },
+    {
+      "id": "5ZwdcRci",
+      "name": "ImmediatelyFast",
+      "group": "core",
+      "graphics": "opengl",
+      "pins": {
+        "1.21.11": "1.14.3+1.21.11-fabric"
+      }
+    },
+    {
+      "id": "LQ3K71Q1",
+      "name": "Dynamic FPS",
+      "group": "core",
+      "graphics": "opengl",
+      "pins": {
+        "1.21.11": "3.11.6"
+      }
+    },
+    {
+      "id": "JYQhtZtO",
+      "name": "VulkanMod",
+      "group": "core",
+      "graphics": "vulkan",
+      "pins": {
+        "1.21.11": "0.6.8+1.21.11"
+      }
+    },
+    {
+      "id": "PtjYWJkn",
+      "name": "Sodium Extra",
+      "group": "pack",
+      "graphics": "opengl",
+      "pins": {
+        "1.21.11": "mc1.21.11-0.9.5+fabric"
+      }
+    },
+    {
+      "id": "Bh37bMuy",
+      "name": "Reese's Sodium Options",
+      "group": "pack",
+      "graphics": "opengl",
+      "pins": {
+        "1.21.11": "mc1.21.11-2.2.4+fabric"
+      }
+    },
+    {
+      "id": "YL57xq9U",
+      "name": "Iris Shaders",
+      "group": "pack",
+      "graphics": "opengl",
+      "feature": "shaders",
+      "pins": {
+        "1.21.11": "1.10.8+1.21.11-fabric"
+      }
+    },
+    {
+      "id": "2M01OLQq",
+      "name": "Shulker Box Tooltip",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "5.2.16+1.21.11-fabric"
+      }
+    },
+    {
+      "id": "KKLrfZbI",
+      "name": "Sprint Indicator",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "2.1.1+1.21.11"
+      }
+    },
+    {
+      "id": "AghHBZC5",
+      "name": "Armor HUD",
+      "group": "pack",
+      "feature": "hud",
+      "pins": {
+        "1.21.11": "3.5.0+1.21.11-fabric"
+      }
+    },
+    {
+      "id": "x02cBj9Y",
+      "name": "Status Effect Bars",
+      "group": "pack",
+      "feature": "hud",
+      "pins": {
+        "1.21.11": "1.0.10"
+      }
+    },
+    {
+      "id": "tEcWzCZz",
+      "name": "Held Item Info",
+      "group": "pack",
+      "feature": "hud",
+      "pins": {
+        "1.21.11": "1.9.0"
+      }
+    },
+    {
+      "id": "EsAfCjCV",
+      "name": "AppleSkin",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "3.0.8+mc1.21.11"
+      }
+    },
+    {
+      "id": "8shC1gFX",
+      "name": "BetterF3",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "17.0.0"
+      }
+    },
+    {
+      "id": "w7ThoJFB",
+      "name": "Zoomify",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "2.15.2+1.21.11"
+      }
+    },
+    {
+      "id": "aC3cM3Vq",
+      "name": "Mouse Tweaks",
+      "group": "pack",
+      "pins": {
+        "1.21.11": "1.21.11-2.30-fabric"
+      }
+    },
+    {
+      "id": "pZ2wrerK",
+      "name": "Emotecraft",
+      "group": "pack",
+      "feature": "emotes",
+      "pins": {
+        "1.21.11": "3.2.0-b.build.176+1.21.11-fabric"
+      }
+    }
+  ],
+  "features": {
+    "shaders": {
+      "label": "Shaders (Iris)",
+      "description": "Load shader packs. OpenGL only",
+      "default": true
+    },
+    "hud": {
+      "label": "HUD extras",
+      "description": "Armor, effect bars and held item info on screen",
+      "default": true
+    },
+    "emotes": {
+      "label": "Emotes",
+      "description": "Emotecraft. Others see emotes only on servers that run it",
+      "default": true
+    }
+  }
+}

@@ -4,7 +4,9 @@ const path = require('path');
 
 const DEFAULTS = {
   account: null,          // { name, uuid, refreshToken }
-  version: null,          // last selected version id
+  instance: null,         // selected instance id
+  version: null,          // legacy: last version before instances
+  ui: {},                 // appearance: scale, blur, opacity, motion, background
   loader: 'vanilla',      // 'vanilla' | 'fabric'
   accent: '#ffd83d',      // theme accent colour
   themeBg: '#141415',     // theme background (all other colours derive from it)
