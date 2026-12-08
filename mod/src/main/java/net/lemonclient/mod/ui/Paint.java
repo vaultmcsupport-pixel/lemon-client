@@ -208,7 +208,30 @@ public final class Paint {
 
 	// ---------- text ----------
 
-	private int px(float size) { return Math.max(MIN_PX, Math.min(MAX_PX, Math.round(size * u))); }
+	// Small text gets a little extra: Inter without hinting reads thin below about 15 px.
+	private int px(float size) { return Math.max(MIN_PX, Math.min(MAX_PX, Math.round(size * u * (size < 15 ? 1.12f : 1f)))); }
+
+	// ---------- text in another family at an exact pixel size (lyrics) ----------
+
+	public static final int FAMILY_MAX = 48;
+
+	public float widthPx(String family, String s, int px) { return tr.getWidth(styled(s, family, px)); }
+
+	/** Text in a family at px pixels, capitals vertically centred on cy. */
+	public void textMidPx(String family, String s, float x, float cy, int px, int color) {
+		ctx.drawText(tr, styled(s, family, px), Math.round(x), Math.round(cy - 0.7275f * px / 2f - 7 + 0.7275f * px), color, false);
+	}
+
+	/** Cuts text to fit maxW at px pixels, with an ellipsis. */
+	public String fitPx(String family, String s, float maxW, int px) {
+		if (widthPx(family, s, px) <= maxW) return s;
+		int lo = 0, hi = s.length();
+		while (lo < hi) {
+			int mid = (lo + hi + 1) / 2;
+			if (widthPx(family, s.substring(0, mid) + "...", px) <= maxW) lo = mid; else hi = mid - 1;
+		}
+		return s.substring(0, lo).stripTrailing() + "...";
+	}
 
 	/** The pixel size text of this design size is drawn at. */
 	public int pxOf(float size) { return px(size); }

@@ -3,6 +3,20 @@
   "minVersion": "0.8",
   "package": "net.lemonclient.mod.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["InGameHudMixin", "LightmapMixin", "MouseMixin", "PlayerEntityModelMixin", "PlayerEntityRendererMixin"],
-  "injectors": { "defaultRequire": 1 }
+  "client": [
+    "InGameHudMixin",
+    "LightmapMixin",
+    "MouseMixin",
+    "PlayerEntityModelMixin",
+    "PlayerEntityRendererMixin",
+    "WorldRendererMixin",
+    "GameRendererMixin",
+    "PostEffectProcessorAccessor",
+    "PostEffectPassAccessor",
+    "TtfGlyphUploadMixin",
+    "TitleScreenSwapMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

@@ -7,6 +7,8 @@ let settings = {};
 let versionData = { versions: [], latest: {} };
 let account = null;
 let busy = false;
+let running = false, runningId = null; // game started by Lemon, for the Stop button
+const PLAY_ICON = '<path d="M5 3.5v9l7-4.5z" />', STOP_ICON = '<rect x="4" y="4" width="8" height="8" rx="1.5" />';
 let instances = [];
 let packInfo = null;
 let current = null;      // selected instance id
@@ -181,16 +183,20 @@ async function select(id) {
 let invList = [];
 async function renderHome() {
   const inst = instances.find(i => i.id === current);
+  paintPlay();
+  // The hero is the game you were last in, never a suggestion.
+  const swap = $('#hero-name').textContent !== (inst ? inst.name : 'No instance');
   $('#hero-name').textContent = inst ? inst.name : 'No instance';
-  $('#hero-eyebrow').textContent = inst?.pack ? 'Recommended by Lemon Client' : 'Selected instance';
-  const chips = $('#hero-chips');
-  chips.innerHTML = '';
+  $('#hero-eyebrow').textContent = !inst ? 'Get started' : inst.lastPlayed ? 'Continue' : 'Not played yet';
+  const meta = [];
   if (inst) {
-    const add = (txt, cls = '') => { const c = document.createElement('span'); c.className = 'chip ' + cls; c.textContent = txt; chips.appendChild(c); };
-    add(`Minecraft ${inst.version}`);
-    add(inst.loader === 'fabric' ? 'Fabric' : 'Vanilla');
-    if (inst.loader === 'fabric' && inst.performance !== false) add('Performance mods', 'accent');
+    meta.push(instSub(inst));
+    if (inst.lastPlayed) meta.push('Played ' + ago(inst.lastPlayed));
+    if (inst.playMs > 60000) meta.push(hours(inst.playMs) + ' in total');
   }
+  $('#hero-meta').textContent = inst ? meta.join('  ·  ') : 'Create an instance to play';
+  if (swap) { const t = $('#hero-text'); t.classList.remove('swap'); void t.offsetWidth; t.classList.add('swap'); }
+  renderWorlds(inst);
   const strip = $('#inst-strip');
   strip.innerHTML = '';
   instances.slice(0, 7).forEach(i => strip.appendChild(instCard(i, x => select(x.id))));
@@ -226,6 +232,47 @@ async function renderHome() {
   $('#inv-count').textContent = invList.length ? `${invList.length} items` : '';
 }
 $('#hero-manage').onclick = () => openInstance(current);
+
+function ago(t) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 90) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  if (s < 172800) return 'yesterday';
+  if (s < 30 * 86400) return Math.round(s / 86400) + ' days ago';
+  return new Date(t).toLocaleDateString();
+}
+function hours(ms) {
+  const m = Math.round(ms / 60000);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+// Recent worlds of the selected instance; a click launches straight into one.
+let worldsFor = null;
+async function renderWorlds(inst) {
+  const row = $('#worlds');
+  const id = inst?.id || null;
+  worldsFor = id;
+  const list = id ? await L.instances.worlds(id).catch(() => []) : [];
+  if (worldsFor !== id) return;
+  row.innerHTML = '';
+  $('#worlds-head').hidden = !list.length;
+  for (const w of list) {
+    const b = document.createElement('button');
+    b.className = 'world';
+    b.title = `Play ${w.name}`;
+    const ic = document.createElement('span'); ic.className = 'world-icon';
+    if (w.icon) { const img = document.createElement('img'); img.src = w.icon; img.alt = ''; ic.appendChild(img); }
+    else ic.textContent = (w.name[0] || '?').toUpperCase();
+    const tx = document.createElement('span'); tx.className = 'world-text';
+    const t = document.createElement('span'); t.className = 't'; t.textContent = w.name;
+    const s = document.createElement('span'); s.className = 's'; s.textContent = ago(w.lastPlayed);
+    tx.append(t, s);
+    const go = document.createElement('span'); go.className = 'world-go'; go.innerHTML = '<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" /></svg>';
+    b.append(ic, tx, go);
+    b.onclick = () => { if (!running && !busy) play(w.name); };
+    row.appendChild(b);
+  }
+}
 $('#home-new').onclick = openNew;
 
 // ---- instances page ----
@@ -282,6 +329,7 @@ function paintTabs() {
 
 async function renderDetail(inst) {
   paintTabs();
+  paintPlay();
   const t = $('#d-tile'); t.replaceWith(Object.assign(tile(inst, true), { id: 'd-tile' }));
   $('#d-eyebrow').textContent = inst.pack ? 'Recommended by Lemon Client' : inst.id === current ? 'Selected instance' : 'Instance';
   const name = $('#d-name');
@@ -339,7 +387,7 @@ async function renderDetail(inst) {
     box.appendChild(row);
   }
 }
-$('#d-play').onclick = async () => { await select(detailId); show('home'); play(); };
+$('#d-play').onclick = async () => { if (running) { if (runningId === detailId) stopGame(); return; } await select(detailId); show('home'); play(); };
 $('#d-folder').onclick = () => L.instances.open(detailId);
 $('#d-browse').onclick = () => { B.target = detailId; show('browse'); };
 $('#d-settings').onclick = () => openSettings(detailId);
@@ -541,9 +589,25 @@ $('#n-create').onclick = async () => {
 // ---- launching ----
 function setBusy(b) {
   busy = b;
-  $('#play').disabled = b;
-  $('#d-play').disabled = b;
-  $('#play-label').textContent = b ? 'Launching' : 'Play';
+  paintPlay();
+}
+// Play turns into Stop while the game Lemon started is running.
+function paintPlay() {
+  const stop = running;
+  const set = (btn, label, mine) => {
+    btn.classList.toggle('stop', stop && mine);
+    btn.disabled = stop ? !mine : busy;
+    btn.querySelector('svg').innerHTML = stop && mine ? STOP_ICON : PLAY_ICON;
+    $(label).textContent = stop ? (mine ? 'Stop' : 'Playing') : busy ? 'Launching' : 'Play';
+  };
+  set($('#play'), '#play-label', runningId === current);
+  set($('#d-play'), '#d-play-label', runningId === detailId);
+}
+async function stopGame() {
+  const btn = runningId === detailId ? $('#d-play') : $('#play');
+  btn.disabled = true;
+  setStatus('Stopping Minecraft');
+  try { await L.stop(); } catch (e) { toast(cleanErr(e)); btn.disabled = false; }
 }
 function setStatus(text) { $('#status-text').textContent = text; }
 function setProgress(cur, total) {
@@ -556,7 +620,7 @@ function setProgress(cur, total) {
 }
 function resetProgress() { const bar = $('#bar'); bar.classList.remove('indeterminate'); bar.style.width = '0'; $('#progress-pct').textContent = ''; }
 
-async function play() {
+async function play(world) {
   if (busy) return;
   if (!current) return toast('Create an instance first.');
   if (!account) { await login(); if (!account) return; }
@@ -565,13 +629,15 @@ async function play() {
   setStatus('Starting');
   setProgress(0, 0);
   try {
-    await L.launch(current);
+    runningId = current;
+    await L.launch(current, typeof world === 'string' ? world : undefined);
   } catch (e) {
+    runningId = null;
     setBusy(false); resetProgress(); setStatus('Ready');
     toast(cleanErr(e));
   }
 }
-$('#play').onclick = play;
+$('#play').onclick = () => (running ? stopGame() : play());
 
 // Background pack sync: show what it is doing, then refresh what is on screen.
 L.onPackSync(({ text }) => { if (!busy) setStatus(text); });
@@ -587,13 +653,14 @@ L.onPackSynced(({ id }) => {
 L.onStatus(({ stage, text }) => {
   setStatus(text);
   if (stage === 'started' || stage === 'running') {
-    $('#play-label').textContent = 'Playing';
+    if (!running) { running = true; paintPlay(); }
     $('#bar').classList.remove('indeterminate');
     $('#bar').style.width = '100%';
     $('#progress-pct').textContent = '';
   } else if (stage === 'closed') {
+    running = false; runningId = null;
     setBusy(false); resetProgress(); setStatus('Ready');
-    loadInstances().then(() => { renderHome(); loadBackdrop(); });
+    loadInstances().then(() => renderHome());
   } else setProgress(0, 0);
 });
 L.onProgress(({ task, current: c, total }) => { setStatus(task); setProgress(c, total); });
@@ -948,7 +1015,6 @@ function applyTheme(bg, accent) {
 }
 async function saveTheme(bg, accent) {
   applyTheme(bg, accent);
-  if ($('#backdrop-img').classList.contains('scene')) loadBackdrop();
   settings = { ...settings, ...(await L.settings.set({ themeBg: bg.toLowerCase(), accent: accent.toLowerCase() })) };
 }
 for (const t of THEMES) {
@@ -978,7 +1044,7 @@ $('#theme-accent').oninput = () => applyTheme($('#theme-bg').value, $('#theme-ac
 $('#theme-bg').onchange = $('#theme-accent').onchange = () => saveTheme($('#theme-bg').value, $('#theme-accent').value);
 
 // ---- appearance (OneConfig-style knobs) ----
-const UI_DEFAULTS = { scale: 100, solid: false, bg: 'screenshot', motion: true, reduced: false, pageAnim: true, speed: 0.2, panel: 34, side: 30, blur: 18, navInst: true, glass: 2 };
+const UI_DEFAULTS = { scale: 100, solid: false, motion: true, reduced: false, pageAnim: true, speed: 0.2, panel: 34, side: 30, blur: 18, navInst: true, glass: 2 };
 let ui = { ...UI_DEFAULTS };
 function applyUI() {
   root.style.zoom = String(ui.scale / 100);
@@ -999,7 +1065,6 @@ function applyUI() {
   $('#ui-panel').value = ui.panel; $('#ui-panel-v').textContent = ui.panel;
   $('#ui-side').value = ui.side; $('#ui-side-v').textContent = ui.side;
   $('#ui-blur').value = ui.blur; $('#ui-blur-v').textContent = ui.blur;
-  seg($('#ui-bg'), ui.bg, v => { setUI({ bg: v }); loadBackdrop(); });
 }
 let uiTimer;
 const SCALES = [80, 90, 100, 110, 120, 130];
@@ -1027,7 +1092,7 @@ const bindRange = (id, key, num = Number) => { $(id).oninput = () => setUI({ [ke
 bindRange('#ui-speed', 'speed'); bindRange('#ui-panel', 'panel'); bindRange('#ui-side', 'side'); bindRange('#ui-blur', 'blur');
 const bindSwitch = (id, key) => { $(id).onchange = () => setUI({ [key]: $(id).checked }); };
 bindSwitch('#ui-solid', 'solid'); bindSwitch('#ui-motion', 'motion'); bindSwitch('#ui-reduced', 'reduced'); bindSwitch('#ui-pageanim', 'pageAnim');
-$('#theme-reset').onclick = () => { saveTheme(DEFAULT_THEME.bg, DEFAULT_THEME.accent); setUI({ ...UI_DEFAULTS }); loadBackdrop(); };
+$('#theme-reset').onclick = () => { saveTheme(DEFAULT_THEME.bg, DEFAULT_THEME.accent); setUI({ ...UI_DEFAULTS }); };
 
 // Liquid glass: a displacement map that bends the backdrop near each pane's edges,
 // like light through the rim of a thick glass sheet. Red moves pixels sideways, green up and down.
@@ -1054,43 +1119,114 @@ function lensMap() {
 }
 lensMap();
 
-// No screenshot yet: a blocky landscape drawn at low resolution, tinted by the theme.
-function sceneDataUrl() {
-  const W = 192, H = 108;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d');
-  const cs = getComputedStyle(root);
-  const bg = cs.getPropertyValue('--bg').trim() || '#141415';
-  const accent = cs.getPropertyValue('--accent').trim() || '#ffd83d';
-  const dark = root.dataset.scheme !== 'light';
-  const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, dark ? mix(bg, '#1d2a44', 0.6) : mix(bg, '#9cc4f0', 0.6));
-  sky.addColorStop(0.75, dark ? mix(bg, accent, 0.28) : mix(bg, accent, 0.35));
-  g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const layer = (base, amp, step, col, top) => {
-    let h = base;
-    for (let x = 0; x < W; x += step) {
-      h = Math.max(base - amp, Math.min(base + amp, h + Math.round((rnd() - 0.5) * 3) * 2));
-      g.fillStyle = col; g.fillRect(x, h, step, H - h);
-      if (top) { g.fillStyle = top; g.fillRect(x, h, step, 2); }
-    }
-  };
-  layer(62, 10, 4, dark ? mix(bg, '#3a4a5c', 0.45) : mix(bg, '#8aa0b8', 0.5));
-  layer(74, 8, 4, dark ? mix(bg, '#2d4a2a', 0.6) : mix(bg, '#6f9a52', 0.6), dark ? mix(bg, '#4f7a38', 0.6) : mix(bg, '#8cc062', 0.6));
-  layer(88, 6, 4, dark ? mix(bg, '#3b2d22', 0.55) : mix(bg, '#8a6a4a', 0.55), dark ? mix(bg, '#5d8a3c', 0.7) : mix(bg, '#7cb850', 0.7));
-  return cv.toDataURL('image/png');
+// ---- first-run setup ----
+let setupStep = 0;
+const SETUP = [
+  {
+    title: 'Sign in to play',
+    lead: 'Lemon signs in with your Microsoft account, the same one you use for Minecraft. Your password goes to Microsoft, never to Lemon.',
+    body(box) {
+      const row = document.createElement('div'); row.className = 'setup-account';
+      const who = document.createElement('div');
+      who.innerHTML = '<b></b><p></p>';
+      who.querySelector('b').textContent = account ? account.name : 'Not signed in';
+      who.querySelector('p').textContent = account ? 'Ready to play' : 'You can also do this later from the bottom left';
+      const b = document.createElement('button');
+      b.className = account ? 'btn-2' : 'btn';
+      b.textContent = account ? 'Use another account' : 'Sign in with Microsoft';
+      b.onclick = async () => { await login(); renderSetup(); };
+      row.append(who, b);
+      box.appendChild(row);
+    },
+  },
+  {
+    title: 'Pick a look',
+    lead: 'Every colour in Lemon comes from a background and an accent. You can change this any time in Themes.',
+    body(box) {
+      const grid = document.createElement('div'); grid.className = 'setup-themes';
+      for (const t of THEMES.slice(0, 8)) {
+        const b = document.createElement('button');
+        const on = (settings.themeBg || DEFAULT_THEME.bg).toLowerCase() === t.bg && (settings.accent || DEFAULT_THEME.accent).toLowerCase() === t.accent;
+        b.className = 'setup-theme' + (on ? ' on' : '');
+        b.style.setProperty('--sw-bg', t.bg); b.style.setProperty('--sw-ac', t.accent);
+        b.innerHTML = '<span class="sw"><i></i></span><span></span>';
+        b.querySelector('span:last-child').textContent = t.name;
+        b.onclick = async () => { await saveTheme(t.bg, t.accent); renderSetup(); };
+        grid.appendChild(b);
+      }
+      box.appendChild(grid);
+      const r = document.createElement('label'); r.className = 'check-row setup-check';
+      r.innerHTML = '<input type="checkbox" /> Reduce motion';
+      const cb = r.querySelector('input'); cb.checked = !!ui.reduced;
+      cb.onchange = () => { setUI({ reduced: cb.checked }); };
+      box.appendChild(r);
+    },
+  },
+  {
+    title: 'Your game',
+    lead: 'What the Lemon modpack turns on, and how much memory Minecraft gets. Both can be changed per instance later.',
+    body(box) {
+      const inst = instances.find(i => i.id === current && i.pack) || instances.find(i => i.pack);
+      if (inst && packInfo) {
+        const grid = document.createElement('div'); grid.className = 'feat-grid setup-feats';
+        for (const [key, f] of Object.entries(packInfo.features || {})) {
+          const on = inst.features?.[key] !== false;
+          const card = document.createElement('button');
+          card.className = 'feat glass' + (on ? ' on' : '');
+          card.innerHTML = '<div class="feat-top"><b></b><span class="switch"><i></i></span></div><p></p>';
+          card.querySelector('b').textContent = f.label;
+          card.querySelector('p').textContent = f.description;
+          card.onclick = async () => { await L.instances.update(inst.id, { features: { ...(inst.features || {}), [key]: !on } }); await loadInstances(); renderSetup(); };
+          grid.appendChild(card);
+        }
+        box.appendChild(grid);
+      }
+      const mem = document.createElement('div'); mem.className = 'field setup-mem';
+      mem.innerHTML = '<span>Memory for Minecraft</span><div class="seg full"></div>';
+      const seg = mem.querySelector('.seg');
+      for (const gb of [2, 3, 4, 6, 8]) {
+        const b = document.createElement('button');
+        b.textContent = gb + ' GB'; b.dataset.v = String(gb * 1024);
+        const on = settings.maxRamMB === gb * 1024;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+        b.onclick = async () => { settings = { ...settings, ...(await L.settings.set({ maxRamMB: gb * 1024, minRamMB: Math.min(1024, gb * 1024) })) }; renderSetup(); };
+        seg.appendChild(b);
+      }
+      box.appendChild(mem);
+      const hint = document.createElement('p'); hint.className = 'hint';
+      hint.textContent = '4 GB suits most modpacks. More than 8 rarely helps and can cause stutter.';
+      box.appendChild(hint);
+    },
+  },
+  {
+    title: 'All set',
+    lead: 'Press Right Shift in game for Lemon\'s menu: modules, emotes, HUD layout and settings.',
+    body(box) {
+      const k = document.createElement('div'); k.className = 'setup-keys';
+      k.innerHTML = '<div><kbd>Right Shift</kbd><span>Lemon menu</span></div><div><kbd>C</kbd><span>Zoom</span></div><div><kbd>Ctrl K</kbd><span>Search Modrinth here</span></div>';
+      box.appendChild(k);
+    },
+  },
+];
+function openSetup() { setupStep = 0; $('#setup').hidden = false; renderSetup(); }
+function closeSetup() { $('#setup').hidden = true; L.settings.set({ setupDone: true }).then(s => { settings = { ...settings, ...s }; }); }
+function renderSetup() {
+  const s = SETUP[setupStep];
+  $('#setup-title').textContent = s.title;
+  $('#setup-lead').textContent = s.lead;
+  const box = $('#setup-body'); box.innerHTML = '';
+  s.body(box);
+  const last = setupStep === SETUP.length - 1;
+  $('#setup-back').style.visibility = setupStep ? 'visible' : 'hidden';
+  $('#setup-skip').hidden = last;
+  $('#setup-next').textContent = last ? 'Start playing' : 'Next';
+  const dots = $('#setup-dots'); dots.innerHTML = '';
+  SETUP.forEach((_, i) => { const d = document.createElement('i'); if (i === setupStep) d.className = 'on'; dots.appendChild(d); });
+  const b = $('#setup-body'); b.classList.remove('swap'); void b.offsetWidth; b.classList.add('swap');
 }
-async function loadBackdrop() {
-  const img = $('#backdrop-img');
-  img.onload = () => img.classList.add('on');
-  if (ui.bg !== 'screenshot') { img.classList.remove('on'); return; }
-  let src = null;
-  try { src = await L.screenshot(); } catch {}
-  img.classList.toggle('scene', !src);
-  img.src = src || sceneDataUrl();
-}
+$('#setup-back').onclick = () => { if (setupStep) { setupStep--; renderSetup(); } };
+$('#setup-next').onclick = () => { if (setupStep < SETUP.length - 1) { setupStep++; renderSetup(); } else { closeSetup(); show('home'); } };
+$('#setup-skip').onclick = closeSetup;
 
 // ---- boot ----
 (async () => {
@@ -1104,12 +1240,16 @@ async function loadBackdrop() {
   }
   applyUI();
   renderSettings();
-  loadBackdrop();
   L.update.info().then(i => { $('#app-version').textContent = 'v' + i.version; showUpdate(i.status); });
   L.packInfo().then(p => { packInfo = p; }).catch(() => {});
   await loadInstances();
   account = await L.account.get();
   renderAccount();
   renderHome();
+  // People who already play skip the setup; everyone else gets it once.
+  if (!settings.setupDone) {
+    if (instances.some(i => i.lastPlayed)) L.settings.set({ setupDone: true });
+    else openSetup();
+  }
   try { versionData = await L.versions(); } catch { toast('Could not load the version list. Check your internet connection.'); }
 })();

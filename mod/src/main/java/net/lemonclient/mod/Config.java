@@ -19,6 +19,7 @@ public final class Config {
 		public boolean background = true;
 		public boolean shadow = true;
 		public int color = 0xFFFFFFFF;
+		public java.util.Map<String, Float> values; // module sliders, see Module.settings()
 		public ModuleState() {}
 		public ModuleState(boolean enabled) { this.enabled = enabled; }
 	}

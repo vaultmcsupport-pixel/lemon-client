@@ -23,39 +23,41 @@ import java.util.Map;
 public final class GlowText {
 	private record Glow(Identifier id, int w, int h, int ox, int oy) {}
 
-	private static final int MAX = 48;
+	private static final int MAX = 96;
 	private static final Map<String, Glow> CACHE = new LinkedHashMap<>(64, 0.75f, true);
-	private static Font inter;
+	private static final Map<String, Font> FONTS = new java.util.HashMap<>();
 	private static int serial;
 
 	private GlowText() {}
 
-	private static Font font() throws Exception {
-		if (inter == null) {
-			try (InputStream in = GlowText.class.getResourceAsStream("/assets/lemonclient/font/inter-semibold.ttf")) {
-				inter = Font.createFont(Font.TRUETYPE_FONT, in);
+	private static Font font(String file) throws Exception {
+		Font f = FONTS.get(file);
+		if (f == null) {
+			try (InputStream in = GlowText.class.getResourceAsStream("/assets/lemonclient/font/" + file)) {
+				f = Font.createFont(Font.TRUETYPE_FONT, in);
 			}
+			FONTS.put(file, f);
 		}
-		return inter;
+		return f;
 	}
 
 	/**
 	 * Draws the glow for text whose capitals are vertically centred on cy, horizontally centred on
 	 * cx, at px pixels. Coordinates are screen pixels (inside Paint.begin).
 	 */
-	public static void draw(DrawContext ctx, String text, float cx, float cy, int px, int color, float alpha) {
+	public static void draw(DrawContext ctx, String file, String text, float cx, float cy, int px, float spread, int color, float alpha) {
 		if (alpha < 0.02f || text.isBlank()) return;
-		Glow g = get(text, px);
+		Glow g = get(file, text, px, spread);
 		if (g == null) return;
 		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, g.id, Math.round(cx) - g.ox, Math.round(cy) - g.oy, 0, 0, g.w, g.h, g.w, g.h, Ui.alpha(color, alpha));
 	}
 
-	private static Glow get(String text, int px) {
-		String key = px + "\u0000" + text;
+	private static Glow get(String file, String text, int px, float spread) {
+		String key = file + "|" + px + "|" + spread + "|" + text;
 		Glow g = CACHE.get(key);
 		if (g != null) return g;
 		try {
-			g = make(text, px);
+			g = make(file, text, px, spread);
 		} catch (Throwable t) {
 			g = null;
 		}
@@ -71,9 +73,9 @@ public final class GlowText {
 		return g;
 	}
 
-	private static Glow make(String text, int px) throws Exception {
-		Font f = font().deriveFont((float) px);
-		int blur = Math.max(3, Math.round(px * 0.32f));
+	private static Glow make(String file, String text, int px, float spread) throws Exception {
+		Font f = font(file).deriveFont((float) px);
+		int blur = Math.max(3, Math.round(px * spread));
 		int margin = blur * 3;
 		BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D pg = probe.createGraphics();

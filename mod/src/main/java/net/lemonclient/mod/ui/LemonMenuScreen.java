@@ -38,7 +38,7 @@ public class LemonMenuScreen extends Screen {
 
 	// Graphite palette from the app
 	private static final int BG = 0xF0141415, SIDE = 0x50000000, CARD = 0x0DFFFFFF, CARD_HOVER = 0x17FFFFFF,
-		LINE = 0x14FFFFFF, LINE2 = 0x24FFFFFF, TEXT = 0xFFEDEDED, TEXT2 = 0xFFA1A1A6, MUTED = 0xFF85858B, ON_ACCENT = 0xFF16150F;
+		LINE = 0x14FFFFFF, LINE2 = 0x24FFFFFF, TEXT = 0xFFF2F2F2, TEXT2 = 0xFFC2C2C7, MUTED = 0xFFA4A4AA, ON_ACCENT = 0xFF16150F;
 	private static final int[] SWATCHES = { 0xFFFFFFFF, 0xFFFFD83D, 0xFFFF9A3C, 0xFFFF5A52, 0xFFC4A1FF, 0xFF4CC2FF, 0xFF4FD1B8, 0xFF9EE34A };
 	private static final int[] ACCENTS = { 0xFFFFD83D, 0xFFFF9A3C, 0xFFFF3B30, 0xFFC4A1FF, 0xFF4CC2FF, 0xFF4FD1B8, 0xFF9EE34A, 0xFFF2F2F2 };
 
@@ -325,6 +325,12 @@ public class LemonMenuScreen extends Screen {
 		Rows r = new Rows(cx, cw, top, bottom);
 		y = r.start(y);
 		y = r.toggle(y, "power", "Enabled", m.isHud() ? "Show it on screen" : "Turn this feature on", s.enabled, v -> m.setEnabled(v));
+		for (Module.Setting st : m.settings()) {
+			float v = m.value(st);
+			String shown = st.unit().equals("%") ? Math.round(v) + "%" : Math.round(v) + (st.unit().isEmpty() ? "" : " " + st.unit());
+			y = r.slider(y, st.icon(), st.title(), shown, (v - st.min()) / (st.max() - st.min()),
+				d -> m.setValue(st, st.min() + (st.max() - st.min()) * d.floatValue()));
+		}
 		if (m.isHud()) {
 			y = r.toggle(y, "layers", "Background", "Dark box behind the module", s.background, v -> s.background = v);
 			y = r.toggle(y, "sparkles", "Text shadow", "Shadow under the text", s.shadow, v -> s.shadow = v);

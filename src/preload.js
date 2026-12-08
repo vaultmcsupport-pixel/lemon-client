@@ -28,7 +28,8 @@ contextBridge.exposeInMainWorld('lemon', {
     login: () => ipcRenderer.invoke('account:login'),
     logout: () => ipcRenderer.invoke('account:logout'),
   },
-  launch: instanceId => ipcRenderer.invoke('game:launch', instanceId),
+  launch: (instanceId, world) => ipcRenderer.invoke('game:launch', instanceId, world),
+  stop: () => ipcRenderer.invoke('game:stop'),
   instances: {
     list: () => ipcRenderer.invoke('instances:list'),
     create: opts => ipcRenderer.invoke('instances:create', opts),
@@ -36,12 +37,12 @@ contextBridge.exposeInMainWorld('lemon', {
     remove: id => ipcRenderer.invoke('instances:remove', id),
     open: id => ipcRenderer.invoke('instances:open', id),
     duplicate: id => ipcRenderer.invoke('instances:duplicate', id),
+    worlds: id => ipcRenderer.invoke('instances:worlds', id),
     pickIcon: id => ipcRenderer.invoke('instances:pickIcon', id),
     clearIcon: id => ipcRenderer.invoke('instances:clearIcon', id),
     systemInfo: () => ipcRenderer.invoke('system:info'),
   },
   packInfo: () => ipcRenderer.invoke('pack:info'),
-  screenshot: () => ipcRenderer.invoke('bg:screenshot'),
   modrinth: {
     search: opts => ipcRenderer.invoke('modrinth:search', opts),
     installed: id => ipcRenderer.invoke('modrinth:installed', id),

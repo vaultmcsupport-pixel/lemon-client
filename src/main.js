@@ -30,6 +30,7 @@ let win;
 let store;
 let instances;
 let gameRunning = false;
+let gameProc = null; // the running game, so Stop can end it
 let updater = { check: async () => null, install: () => {} };
 let lastUpdateStatus = null;
 
@@ -296,27 +297,33 @@ ipcMain.handle('pack:info', async () => {
   return { name: m.name, revision: m.revision, recommendedVersion: m.recommendedVersion, features: m.features || {}, mods: m.mods };
 });
 
-// ---- background: newest screenshot from any instance ----
-ipcMain.handle('bg:screenshot', () => {
-  const dirs = instances.list().map(i => path.join(instDir(i), 'screenshots'));
-  dirs.push(path.join(app.getPath('appData'), '.minecraft', 'screenshots'));
-  let best = null;
-  for (const d of dirs) {
-    let names = [];
-    try { names = fs.readdirSync(d).filter(n => /\.png$/i.test(n)); } catch { continue; }
-    for (const n of names) {
-      const f = path.join(d, n);
-      try { const t = fs.statSync(f).mtimeMs; if (!best || t > best.t) best = { f, t }; } catch {}
-    }
-  }
-  if (!best) return null;
-  const img = nativeImage.createFromPath(best.f);
-  if (img.isEmpty()) return null;
-  return 'data:image/jpeg;base64,' + img.resize({ width: 1600 }).toJPEG(80).toString('base64');
-});
-
 // ---- launching ----
-ipcMain.handle('game:launch', async (_e, instanceId) => {
+// Ends the game Lemon started, with everything it spawned. Unsaved progress since the last autosave is lost.
+ipcMain.handle('game:stop', () => {
+  if (!gameProc || !gameProc.pid) return false;
+  if (process.platform === 'win32') spawn('taskkill', ['/PID', String(gameProc.pid), '/T', '/F'], { windowsHide: true });
+  else gameProc.kill('SIGKILL');
+  return true;
+});
+// The worlds of an instance, newest first, for "Jump back in" on Home.
+ipcMain.handle('instances:worlds', (_e, id) => {
+  const saves = path.join(instDir(mustInstance(id)), 'saves');
+  let names = [];
+  try { names = fs.readdirSync(saves, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    const dir = path.join(saves, name);
+    let t = 0;
+    try { t = fs.statSync(path.join(dir, 'level.dat')).mtimeMs; } catch { continue; }
+    out.push({ name, t, dir });
+  }
+  return out.sort((a, b) => b.t - a.t).slice(0, 4).map(w => {
+    let icon = null;
+    try { const img = nativeImage.createFromPath(path.join(w.dir, 'icon.png')); if (!img.isEmpty()) icon = img.toDataURL(); } catch {}
+    return { name: w.name, lastPlayed: w.t, icon };
+  });
+});
+ipcMain.handle('game:launch', async (_e, instanceId, world) => {
   if (gameRunning) throw new Error('Minecraft is already running.');
   gameRunning = true;
   try {
@@ -358,8 +365,11 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
       send('launch:log', String(m));
       send('launch:status', { stage: 'running', text: 'Playing' });
     });
+    let startedAt = 0;
     launcher.on('close', code => {
       gameRunning = false;
+      if (startedAt) { const cur = instances.list().find(i => i.id === inst.id); instances.update(inst.id, { playMs: ((cur && cur.playMs) || 0) + (Date.now() - startedAt) }); }
+      gameProc = null;
       if (nowPlaying) nowPlaying.stop();
       send('launch:status', { stage: 'closed', text: `Game closed (code ${code})` });
       if (launchAction() === 'hide' && win && !win.isVisible()) app.quit();
@@ -387,6 +397,8 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     };
     const jvmArgs = splitArgs(S.java ? S.java.args : store.get('jvmArgs'));
     if (jvmArgs.length) opts.customArgs = jvmArgs;
+    // Quick Play straight into a world (Minecraft 1.20 and newer understand it).
+    if (typeof world === 'string' && world && !world.includes('..')) opts.quickPlay = { type: 'singleplayer', identifier: world };
     const W = S.window || store.get('window');
     if (W) opts.window = W.fullscreen ? { fullscreen: true } : { width: W.width, height: W.height };
 
@@ -399,6 +411,8 @@ ipcMain.handle('game:launch', async (_e, instanceId) => {
     try { proc = await launcher.launch(opts); }
     finally { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
     if (!proc) throw new Error('Launch failed. Check the game log for details.');
+    gameProc = proc;
+    startedAt = Date.now();
 
     send('launch:status', { stage: 'started', text: 'Starting Minecraft…' });
     if (process.platform === 'win32') {

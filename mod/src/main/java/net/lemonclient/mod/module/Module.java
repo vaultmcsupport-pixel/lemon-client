@@ -33,4 +33,21 @@ public abstract class Module {
 	protected void onToggle(boolean on) {}
 
 	public boolean isHud() { return false; }
+
+	/** A slider in the module's settings panel, stored by key in the module's config. */
+	public record Setting(String key, String icon, String title, float min, float max, float step, float def, String unit) {}
+
+	public java.util.List<Setting> settings() { return java.util.List.of(); }
+
+	public float value(Setting s) {
+		var v = state().values;
+		Float f = v == null ? null : v.get(s.key());
+		return f == null ? s.def() : Math.max(s.min(), Math.min(s.max(), f));
+	}
+
+	public void setValue(Setting s, float v) {
+		var st = state();
+		if (st.values == null) st.values = new java.util.LinkedHashMap<>();
+		st.values.put(s.key(), Math.max(s.min(), Math.min(s.max(), Math.round(v / s.step()) * s.step())));
+	}
 }
