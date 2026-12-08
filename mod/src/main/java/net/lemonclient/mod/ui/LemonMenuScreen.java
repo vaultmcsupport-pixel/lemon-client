@@ -41,7 +41,6 @@ public class LemonMenuScreen extends Screen {
 		LINE = 0x14FFFFFF, LINE2 = 0x24FFFFFF, TEXT = 0xFFEDEDED, TEXT2 = 0xFFA1A1A6, MUTED = 0xFF85858B, ON_ACCENT = 0xFF16150F;
 	private static final int[] SWATCHES = { 0xFFFFFFFF, 0xFFFFD83D, 0xFFFF9A3C, 0xFFFF5A52, 0xFFC4A1FF, 0xFF4CC2FF, 0xFF4FD1B8, 0xFF9EE34A };
 	private static final int[] ACCENTS = { 0xFFFFD83D, 0xFFFF9A3C, 0xFFFF3B30, 0xFFC4A1FF, 0xFF4CC2FF, 0xFF4FD1B8, 0xFF9EE34A, 0xFFF2F2F2 };
-	private static final String[] EMOTE_ICONS = { "hand", "hand-metal", "party-popper", "music", "thumbs-up", "frown", "circle-help", "pointer" };
 
 	private static Page lastPage = Page.MODULES;
 	private static Module.Category lastFilter = null;
@@ -471,7 +470,7 @@ public class LemonMenuScreen extends Screen {
 			p.panel(x, yy, cardW, cardH, p.d(12), c(Ui.mix(CARD, CARD_HOVER, hv)), c(Ui.mix(LINE, Ui.alpha(accent(), 0.6f), hv)));
 			float tile = p.d(44);
 			p.rect(x + cardW / 2 - tile / 2, yy + p.d(18), tile, tile, p.d(10), c(Ui.mix(0x14FFFFFF, Ui.alpha(accent(), 0.2f), hv)));
-			p.icon(EMOTE_ICONS[e], x + cardW / 2, yy + p.d(18) + tile / 2, 22, c(Ui.mix(TEXT2, accent(), hv)));
+			p.icon(all[e].icon, x + cardW / 2, yy + p.d(18) + tile / 2, 22, c(Ui.mix(TEXT2, accent(), hv)));
 			p.textCentered(em.label, x + cardW / 2, yy + p.d(78), 13.5f, c(TEXT), true);
 			p.textCentered(hov ? "Play" : (em.duration == 0 ? "Loops" : (em.duration / 1000f) + "s"), x + cardW / 2, yy + p.d(78) + p.cap(13.5f) + p.d(8), 12, c(hov ? accent() : MUTED), false);
 			hit(x, yy, x + cardW, yy + cardH, () -> { close(); Emotes.play(em); });

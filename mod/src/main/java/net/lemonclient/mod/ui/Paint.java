@@ -40,7 +40,8 @@ public final class Paint {
 			{ "party-popper", "58179" }, { "thumbs-up", "57738" }, { "frown", "57563" }, { "circle-help", "57474" },
 			{ "pointer", "57832" }, { "hand-metal", "57900" }, { "sliders-horizontal", "58010" }, { "refresh-ccw", "57668" },
 			{ "eye", "57530" }, { "layers", "58665" }, { "sparkles", "58386" }, { "activity", "57400" }, { "box", "57441" },
-			{ "power", "57664" }, { "square", "57703" },
+			{ "power", "57664" }, { "square", "57703" }, { "banknote", "57426" }, { "rotate-ccw", "57672" },
+			{ "move-horizontal", "57798" }, { "flame", "57554" }, { "fan", "58233" },
 		};
 		for (String[] r : table) ICON.put(r[0], Integer.parseInt(r[1]));
 	}

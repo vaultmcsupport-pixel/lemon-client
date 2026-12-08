@@ -17,7 +17,6 @@ import net.minecraft.util.math.MathHelper;
  * The centre stops the current emote.
  */
 public class EmoteWheelScreen extends Screen {
-	private static final String[] ICONS = { "hand", "hand-metal", "party-popper", "music", "thumbs-up", "frown", "circle-help", "pointer" };
 	private static final int SEG = 0xE01A1A1C, SEG_HOVER = 0xF0262628, TEXT = 0xFFEDEDED, TEXT2 = 0xFFA1A1A6, MUTED = 0xFF85858B, ON_ACCENT = 0xFF16150F;
 	private static final float OUTER = 210, INNER = 84, GAP = 6;
 	private final long openedAt = Util.getMeasuringTimeMs();
@@ -56,7 +55,7 @@ public class EmoteWheelScreen extends Screen {
 			float mid = (outer + inner) / 2f;
 			float ix = cx + (float) Math.cos(a) * mid, iy = cy + (float) Math.sin(a) * mid;
 			int fg = Ui.mix(playing ? accent : TEXT2, ON_ACCENT, g);
-			p.icon(ICONS[i], ix, iy - p.d(11), 26, Ui.alpha(fg, open));
+			p.icon(all[i].icon, ix, iy - p.d(11), 26, Ui.alpha(fg, open));
 			p.textCenteredMid(all[i].label, ix, iy + p.d(19), 14, Ui.alpha(Ui.mix(playing ? accent : TEXT, ON_ACCENT, g), open), true);
 		}
 
