@@ -90,6 +90,13 @@ final class LyricsHud extends HudModule {
 					for (int j = 0; j < wa.size(); j++) w[i][j] = wa.get(j).getAsLong();
 				}
 			}
+			// Scripts the lyric font has no letters for (Arabic, Hebrew, Thai...) would draw as boxes:
+			// then the island shows the song name instead of the lyrics.
+			int bad = 0, filled = 0;
+			for (String line : x) if (!line.isBlank()) { filled++; if (!GlowText.canShow(FONT_FILE, line)) bad++; }
+			if (filled > 0 && bad * 4 > filled) { t = new long[0]; x = new String[0]; w = new long[0][]; }
+			if (!GlowText.canShow(FONT_FILE, title)) title = GlowText.canShow(FONT_FILE, artist) && !artist.isBlank() ? artist : "Now playing";
+			if (!GlowText.canShow(FONT_FILE, artist)) artist = "";
 			times = t; texts = x; wordTimes = w;
 			have = true;
 		} catch (Exception e) {

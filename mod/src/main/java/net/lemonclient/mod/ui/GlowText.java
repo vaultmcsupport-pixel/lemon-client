@@ -41,6 +41,20 @@ public final class GlowText {
 		return f;
 	}
 
+	/** True when every visible character of s has a glyph in the font, so it will not show as boxes. */
+	public static boolean canShow(String file, String s) {
+		try {
+			Font f = font(file);
+			for (int i = 0; i < s.length(); ) {
+				int cp = s.codePointAt(i);
+				i += Character.charCount(cp);
+				if (Character.isWhitespace(cp) || Character.getType(cp) == Character.FORMAT) continue;
+				if (!f.canDisplay(cp)) return false;
+			}
+			return true;
+		} catch (Exception e) { return true; }
+	}
+
 	/**
 	 * Draws the glow for text whose capitals are vertically centred on cy, horizontally centred on
 	 * cx, at px pixels. Coordinates are screen pixels (inside Paint.begin).
