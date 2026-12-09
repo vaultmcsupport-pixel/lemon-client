@@ -83,6 +83,14 @@ public class LemonMenuScreen extends Screen {
 		scroll = scrollTarget = lastScroll;
 	}
 
+	/** Opens straight on one module's settings; closing goes back to parent. */
+	public static LemonMenuScreen forModule(Screen parent, Module m) {
+		LemonMenuScreen s = new LemonMenuScreen(parent);
+		s.editing = lastEditing = m;
+		s.scroll = s.scrollTarget = 0;
+		return s;
+	}
+
 	@Override
 	protected void init() {
 		if (!opened) { opened = true; Sfx.play(Sfx.OPEN); }
@@ -388,6 +396,21 @@ public class LemonMenuScreen extends Screen {
 	}
 
 	// ---------- module settings ----------
+	private static boolean isSwitch(Module m, Module.Setting st) {
+		if (st.kind() == Module.Kind.TOGGLE) return true;
+		if (st.kind() != Module.Kind.AUTO || st.max() - st.min() != 1 || st.step() != 1) return false;
+		return "Off".equals(m.display(st, st.min())) && "On".equals(m.display(st, st.max()));
+	}
+
+	/** The setting waiting for a key press, and the text box being typed in. */
+	private Module.Setting listening, typing;
+	private Module listeningModule, typingModule;
+
+	private static String keyName(int key) {
+		if (key < 0) return "None";
+		String n = net.minecraft.client.util.InputUtil.Type.KEYSYM.createFromCode(key).getLocalizedText().getString();
+		return n.length() > 14 ? n.substring(0, 14) : n.toUpperCase(java.util.Locale.ROOT);
+	}
 	private float drawModuleSettings(float cx, float y, float cw, float top, float bottom) {
 		Module m = editing;
 		Config.ModuleState s = m.state();
@@ -396,21 +419,46 @@ public class LemonMenuScreen extends Screen {
 		Rows r = new Rows(cx, cw, top, bottom);
 		y = r.start(y);
 		y = r.toggle(y, "power", "Enabled", m.isHud() ? "Show it on screen" : "Turn this feature on", s.enabled, v -> m.setEnabled(v));
-		for (Module.Setting st : m.settings()) {
+		List<Module.Setting> all = m.settings();
+		String section = null;
+		for (int si = 0; si < all.size(); si++) {
+			Module.Setting st = all.get(si);
+			if (st.section() != null && !st.section().equals(section)) {
+				// a heading, then a new card for the group
+				section = st.section();
+				y = r.end(y);
+				float hy = y + p.d(20);
+				String head = section;
+				p.text(head, cx + p.d(4), hy, 12.5f, c(MUTED), true);
+				y = r.start(hy + p.d(22));
+			}
+			if (isSwitch(m, st)) {
+				// switches pair up, two to a row, while the next setting is also a switch in the same group
+				Module.Setting st2 = null;
+				if (si + 1 < all.size()) {
+					Module.Setting n = all.get(si + 1);
+					if (isSwitch(m, n) && java.util.Objects.equals(n.section(), st.section())) { st2 = n; si++; }
+				}
+				y = r.toggle2(y, m, st, st2);
+				continue;
+			}
 			float v = m.value(st);
+			switch (st.kind()) {
+				case KEY -> { y = r.keyRow(y, m, st); continue; }
+				case COLOR -> { Module.Setting cs = st; y = r.swatches(y, st.icon(), st.title(), SWATCHES, m.colorOf(st), col -> m.setColor(cs, col)); continue; }
+				case TEXT -> { y = r.textRow(y, m, st); continue; }
+				default -> {}
+			}
 			String named = m.display(st, v);
 			int options = Math.round((st.max() - st.min()) / st.step()) + 1;
 			if (named != null && st.step() >= 1 && options <= 12) {
-				// named choices: On/Off is a switch, anything else is a row of chips you click
-				String n0 = m.display(st, st.min()), n1 = m.display(st, st.max());
-				if (options == 2 && "Off".equals(n0) && "On".equals(n1)) {
-					y = r.toggle(y, st.icon(), st.title(), null, v >= 0.5f, b -> m.setValue(st, b ? st.max() : st.min()));
-					continue;
-				}
 				String[] names = new String[options];
 				int[] dots = new int[options];
-				for (int i = 0; i < options; i++) { names[i] = m.display(st, st.min() + i * st.step()); dots[i] = m.optionColor(st, i); }
-				y = r.chips(y, st.icon(), st.title(), names, dots, Math.round((v - st.min()) / st.step()), i -> { m.setValue(st, st.min() + i * st.step()); Config.save(); });
+				int len = 0;
+				for (int i = 0; i < options; i++) { names[i] = m.display(st, st.min() + i * st.step()); dots[i] = m.optionColor(st, i); len += names[i].length(); }
+				int cur = Math.round((v - st.min()) / st.step());
+				if (options <= 6 && len <= 48) y = r.chips(y, st.icon(), st.title(), names, dots, cur, i -> { m.setValue(st, st.min() + i * st.step()); Config.save(); });
+				else y = r.cycle(y, st.icon(), st.title(), names, cur, i -> { m.setValue(st, st.min() + i * st.step()); Config.save(); });
 				continue;
 			}
 			String shown = named != null ? named : fmtValue(st, v);
@@ -572,6 +620,84 @@ public class LemonMenuScreen extends Screen {
 			return y + rowHeight;
 		}
 
+		/** Two compact switches side by side, like a checklist. The right one may be null. */
+		float toggle2(float y, Module m, Module.Setting a, Module.Setting b) {
+			boolean first = y <= groupStart;
+			float h = p.d(46);
+			ops.add(() -> { if (!first) p.rect(x + p.d(16), y, w - p.d(32), 1, 0, c(LINE)); });
+			half(y, h, x, w / 2f, m, a);
+			if (b != null) half(y, h, x + w / 2f, w / 2f, m, b);
+			return y + h;
+		}
+
+		private void half(float y, float h, float hx, float hw, Module m, Module.Setting st) {
+			boolean value = m.on(st);
+			float t = anim("t2:" + m.id + st.key(), value ? 1 : 0);
+			ops.add(() -> {
+				if (inView() && hover(hx + p.d(4), y + p.d(4), hx + hw - p.d(4), y + h - p.d(4))) p.rect(hx + p.d(4), y + p.d(4), hw - p.d(8), h - p.d(8), p.d(8), c(0x0AFFFFFF));
+				switchAt(hx + p.d(20), y + h / 2 - p.d(11), t);
+				p.textMid(p.fit(st.title(), hw - p.d(96), 13, true), hx + p.d(80), y + h / 2, 13, c(value ? TEXT : TEXT2), true);
+			});
+			hit(hx, y, hx + hw, y + h, () -> { m.setValue(st, value ? st.min() : st.max()); Config.save(); snd(value ? Sfx.OFF : Sfx.ON); });
+		}
+
+		/** One choice at a time with arrows either side, for longer lists. */
+		float cycle(float y, String icon, String title, String[] names, int current, java.util.function.IntConsumer pick) {
+			float next = base(y, icon, title, null);
+			float bs = p.d(28), lw = p.d(170), sy = y + rowH / 2;
+			float rx = x + w - p.d(20) - bs, lx = rx - lw - bs;
+			ops.add(() -> {
+				arrow(lx, sy - bs / 2, bs, false);
+				p.textCenteredMid(p.fit(names[current], lw - p.d(8), 12.5f, true), lx + bs + lw / 2, sy, 12.5f, c(TEXT), true);
+				arrow(rx, sy - bs / 2, bs, true);
+			});
+			hit(lx, sy - bs / 2, lx + bs, sy + bs / 2, () -> { pick.accept((current - 1 + names.length) % names.length); snd(Sfx.SELECT, 0.95f); });
+			hit(rx, sy - bs / 2, rx + bs, sy + bs / 2, () -> { pick.accept((current + 1) % names.length); snd(Sfx.SELECT, 1.05f); });
+			hit(lx + bs, sy - bs / 2, rx, sy + bs / 2, () -> { pick.accept((current + 1) % names.length); snd(Sfx.SELECT, 1.05f); });
+			return next;
+		}
+
+		private void arrow(float bx, float by, float bs, boolean right) {
+			boolean hov = inView() && hover(bx, by, bx + bs, by + bs);
+			p.panel(bx, by, bs, bs, p.d(7), c(hov ? 0x26FFFFFF : 0x12FFFFFF), c(LINE2));
+			float cxm = bx + bs / 2, cym = by + bs / 2;
+			var ms = p.ctx.getMatrices();
+			ms.pushMatrix();
+			if (right) { ms.translate(cxm, cym); ms.scale(-1, 1); ms.translate(-cxm, -cym); }
+			p.icon("chevron-left", cxm, cym, 14, c(hov ? TEXT : TEXT2));
+			ms.popMatrix();
+		}
+
+		/** A key to press: click, then press any key. Escape clears it. */
+		float keyRow(float y, Module m, Module.Setting st) {
+			float next = base(y, st.icon(), st.title(), null);
+			boolean on = listening == st && listeningModule == m;
+			String label = on ? "Press a key" : keyName(m.keyOf(st));
+			float bw = Math.max(p.d(96), p.width(label, 12.5f, true) + p.d(32)), bh = p.d(32), bx = x + w - p.d(24) - bw, by = y + rowH / 2 - bh / 2;
+			ops.add(() -> {
+				boolean hov = inView() && hover(bx, by, bx + bw, by + bh);
+				p.panel(bx, by, bw, bh, p.d(8), c(on ? Ui.alpha(accent(), 0.25f) : hov ? 0x24FFFFFF : 0x12FFFFFF), c(on ? accent() : LINE2));
+				p.textCenteredMid(label, bx + bw / 2, by + bh / 2, 12.5f, c(TEXT), true);
+			});
+			hit(bx, by, bx + bw, by + bh, () -> { listening = st; listeningModule = m; typing = null; snd(Sfx.SELECT); });
+			return next;
+		}
+
+		/** A short line of text, typed in place. */
+		float textRow(float y, Module m, Module.Setting st) {
+			float next = base(y, st.icon(), st.title(), null);
+			boolean on = typing == st && typingModule == m;
+			String v = m.textOf(st);
+			boolean caret = on && (Util.getMeasuringTimeMs() / 500) % 2 == 0;
+			float bw = p.d(220), bh = p.d(32), bx = x + w - p.d(24) - bw, by = y + rowH / 2 - bh / 2;
+			ops.add(() -> {
+				p.panel(bx, by, bw, bh, p.d(8), c(0x30000000), c(on ? accent() : LINE2));
+				p.textMid(p.fit(v, bw - p.d(28), 12.5f, false) + (caret ? "|" : ""), bx + p.d(12), by + bh / 2, 12.5f, c(TEXT), false);
+			});
+			hit(bx, by, bx + bw, by + bh, () -> { typing = st; typingModule = m; listening = null; searchFocus = false; snd(Sfx.CLICK); });
+			return next;
+		}
+
 		float swatches(float y, String icon, String title, int[] colors, int current, Consumer<Integer> set) {
 			float next = base(y, icon, title, null);
 			float d = p.d(20), g = p.d(10), sy = y + rowH / 2;
@@ -716,6 +842,8 @@ public class LemonMenuScreen extends Screen {
 			double px = p.mx(click.x()), py = p.mx(click.y());
 			boolean wasSearch = searchFocus;
 			searchFocus = false;
+			if (typing != null) Config.save();
+			typing = null; listening = null;
 			for (int i = hits.size() - 1; i >= 0; i--) {
 				Hit h = hits.get(i);
 				if (px >= h.x1 && px < h.x2 && py >= h.y1 && py < h.y2 && py >= h.clipTop && py < h.clipBottom) {
@@ -759,6 +887,16 @@ public class LemonMenuScreen extends Screen {
 	@Override
 	public boolean keyPressed(KeyInput input) {
 		int k = input.key();
+		if (listening != null) {
+			listeningModule.setValue(listening, k == GLFW.GLFW_KEY_ESCAPE ? -1 : k);
+			Config.save(); listening = null; Sfx.play(Sfx.SELECT); return true;
+		}
+		if (typing != null) {
+			String v = typingModule.textOf(typing);
+			if (k == GLFW.GLFW_KEY_BACKSPACE) { if (!v.isEmpty()) typingModule.setText(typing, v.substring(0, v.length() - 1)); return true; }
+			if (k == GLFW.GLFW_KEY_ESCAPE || k == GLFW.GLFW_KEY_ENTER) { typing = null; Config.save(); return true; }
+			return true;
+		}
 		if (searchFocus) {
 			if (k == GLFW.GLFW_KEY_BACKSPACE) { if (!search.isEmpty()) search = lastSearch = search.substring(0, search.length() - 1); return true; }
 			if (k == GLFW.GLFW_KEY_ESCAPE || k == GLFW.GLFW_KEY_ENTER) { searchFocus = false; return true; }
@@ -778,6 +916,7 @@ public class LemonMenuScreen extends Screen {
 
 	@Override
 	public boolean charTyped(CharInput input) {
+		if (typing != null && input.isValidChar()) { String v = typingModule.textOf(typing); if (v.length() < 32) typingModule.setText(typing, v + input.asString()); return true; }
 		if (searchFocus && input.isValidChar() && search.length() < 32) { search += input.asString(); lastSearch = search; scroll = scrollTarget = 0; return true; }
 		return super.charTyped(input);
 	}

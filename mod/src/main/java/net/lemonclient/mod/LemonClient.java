@@ -49,10 +49,14 @@ public final class LemonClient implements ClientModInitializer {
 		HudElementRegistry.addLast(id("hud"), Modules::render);
 		net.lemonclient.mod.render.WorldFx.init();
 		ServerPin.init();
+		net.lemonclient.mod.render.Extras.init();
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (!featuresApplied && client.options != null) { featuresApplied = true; Modules.applyFeatures(); }
 			Combat.tick(client);
+			if (net.lemonclient.mod.module.Tweaks.SNAPLOOK != null) net.lemonclient.mod.module.Tweaks.SNAPLOOK.tick(client);
+			net.lemonclient.mod.render.Extras.tick(client);
+			if (net.lemonclient.mod.module.AttackIndicatorHud.INSTANCE != null) net.lemonclient.mod.module.AttackIndicatorHud.INSTANCE.tick(client);
 			while (menuKey.wasPressed()) {
 				if (client.currentScreen == null) client.setScreen(new LemonMenuScreen(null));
 			}

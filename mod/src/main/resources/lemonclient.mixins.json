@@ -24,7 +24,9 @@
     "LowFireMixin",
     "VignetteMixin",
     "ClearWeatherMixin",
-    "ZoomMouseMixin"
+    "ZoomMouseMixin",
+    "InteractionManagerAccessor", "HudControlMixin", "BossBarHudMixin",
+    "FovMixin", "FovSmoothMixin", "FogMixin", "TimeMixin", "HitboxMixin", "SnaplookCameraMixin", "NickHiderMixin", "NickSkinMixin"
   ],
   "injectors": {
     "defaultRequire": 1

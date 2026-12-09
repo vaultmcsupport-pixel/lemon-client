@@ -68,9 +68,16 @@ public final class Modules {
 			@Override protected ItemStack item(MinecraftClient mc) { return FEATHER; }
 		});
 		add(new Text("clock", "Clock", "Real-world time", "clock", Category.HUD, false, 0.92f, 0.01f) {
-			private final DateTimeFormatter f = DateTimeFormatter.ofPattern("HH:mm");
-			@Override protected String text(MinecraftClient mc) { return LocalTime.now().format(f); }
-			@Override protected ItemStack item(MinecraftClient mc) { return CLOCK; }
+			private final Setting H24 = Module.toggle("h24", "24-hour time", true), SECONDS = Module.toggle("seconds", "Show seconds", false),
+				ICON = Module.toggle("icon", "Clock icon", true), AMPM = Module.toggle("ampm", "Show AM/PM", true);
+			@Override public List<Setting> settings() { return List.of(H24, SECONDS, ICON, AMPM); }
+			@Override protected String text(MinecraftClient mc) {
+				String pat = on(H24) ? "HH:mm" : "h:mm";
+				if (on(SECONDS)) pat += ":ss";
+				if (!on(H24) && on(AMPM)) pat += " a";
+				return LocalTime.now().format(DateTimeFormatter.ofPattern(pat, Locale.ENGLISH));
+			}
+			@Override protected ItemStack item(MinecraftClient mc) { return on(ICON) ? CLOCK : null; }
 		});
 		add(new Text("playtime", "Session time", "How long you have been in this world or server", "timer", Category.HUD, false, 0.92f, 0.05f) {
 			@Override protected String text(MinecraftClient mc) {
@@ -103,6 +110,10 @@ public final class Modules {
 			}
 			@Override protected String sample() { return "Sprinting (toggled)"; }
 		});
+		add(new AttackIndicatorHud());
+		add(new PackDisplay());
+		add(new ScoreboardHud());
+		add(new BossBarModule());
 		add(new MotionBlur());
 		add(new TitleMenu());
 		Visuals.init(Modules::add);
@@ -158,7 +169,6 @@ public final class Modules {
 			@Override protected String sample() { return "4"; }
 			@Override protected String label() { return "Combo"; }
 		});
-		add(new TargetHud());
 		add(new Text("totems", "Totem counter", "Totems of Undying in your inventory", "heart", Category.PVP, false, 0.006f, 0.25f) {
 			@Override protected String text(MinecraftClient mc) { int n = count(mc, Items.TOTEM_OF_UNDYING); return n == 0 ? null : String.valueOf(n); }
 			@Override protected String sample() { return "3"; }

@@ -23,7 +23,7 @@ public abstract class CrosshairMixin {
 		if (!mc.options.getPerspective().isFirstPerson()) return;
 		int cx = ctx.getScaledWindowWidth() / 2, cy = ctx.getScaledWindowHeight() / 2;
 		Visuals.CROSSHAIR.draw(ctx, cx, cy);
-		if (mc.options.getAttackIndicator().getValue() == AttackIndicator.CROSSHAIR) {
+		if (!net.lemonclient.mod.module.AttackIndicatorHud.active() && mc.options.getAttackIndicator().getValue() == AttackIndicator.CROSSHAIR) {
 			float p = mc.player.getAttackCooldownProgress(0);
 			if (p < 1) {
 				int y = cy + 12;

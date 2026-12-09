@@ -36,6 +36,7 @@ public final class Visuals {
 		LANDING = (Landing) add.apply(new Landing());
 		AMBIENT = (Ambient) add.apply(new Ambient());
 		RING = (FollowRing) add.apply(new FollowRing());
+		Tweaks.init(add);
 		CLEAR_WEATHER = add.apply(new Module("clearweather", "Clear weather", "Hides rain, snow and storm darkness on your screen only", "sparkles", Module.Category.VISUAL, false) {});
 		SHULKER_PREVIEW = add.apply(new Module("shulkerpreview", "Shulker preview", "Shows what is inside a shulker box when you hover it", "box", Module.Category.UTILITY, true) {});
 	}
@@ -149,14 +150,16 @@ public final class Visuals {
 
 	/** The colour mobs and players flash when they get hit. */
 	public static final class HitColor extends Module {
+		public static final Setting FLASH = Module.toggle("flash", "Flash when hit", true);
 		public static final Setting STRENGTH = new Setting("strength", "sliders-horizontal", "Strength", 10, 90, 5, 45, "%");
-		HitColor() { super("hitcolor", "Hit colour", "Change the colour entities flash when hit", "palette", Module.Category.VISUAL, false); }
-		@Override public List<Setting> settings() { return List.of(STRENGTH); }
+		HitColor() { super("hitcolor", "Hit colour", "Change the colour entities flash when hit, or turn the flash off", "palette", Module.Category.VISUAL, false); }
+		@Override public List<Setting> settings() { return List.of(FLASH, STRENGTH); }
 		@Override public boolean hasColor() { return true; }
 		@Override protected int defaultColor() { return 0xFFFF5A52; }
 		/** The packed ARGB the overlay should use, or vanilla's when off. */
 		public int argb() {
 			if (!enabled()) return 0xB3FF0000;
+			if (!on(FLASH)) return 0xFFFFFFFF; // full alpha keeps the entity's own colour: no flash at all
 			// The overlay's alpha is how much of the entity's own colour stays, so strength is its inverse.
 			int a = Math.round((1 - value(STRENGTH) / 100f) * 255);
 			return (a << 24) | (color() & 0xFFFFFF);

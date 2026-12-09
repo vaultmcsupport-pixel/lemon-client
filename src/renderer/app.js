@@ -49,6 +49,7 @@ function show(page, push = true) {
   if (page === 'instances') { if (push) detailId = null; renderInstancesPage(); }
   renderNavSub();
   if (page === 'browse') enterBrowse();
+  if (page === 'skins') enterSkins();
 }
 $$('.nav').forEach(btn => { btn.onclick = () => show(btn.dataset.page); });
 $('#back').onclick = () => { if (hist.i > 0) { hist.i--; show(hist.stack[hist.i], false); } };
@@ -69,6 +70,7 @@ $('#search').onkeydown = e => {
 
 // ---- account ----
 function renderAccount() {
+  if (skinState) { skinState.loaded = false; skinState.profile = null; }
   renderSkin();
   const el = $('#account');
   const inst = instances.find(i => i.id === current);
@@ -1593,3 +1595,122 @@ $('#setup-skip').onclick = closeSetup;
   }
   try { versionData = await L.versions(); } catch { toast('Could not load the version list. Check your internet connection.'); }
 })();
+
+// ---- skins ----
+var skinState = { profile: null, variant: 'classic', busy: false, loaded: false };
+const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+
+/** Flat front or back view of a skin, 16 by 32 units, with the outer layer on top. */
+async function drawSkin(canvas, data, variant, back = false, cape = null) {
+  const g = canvas.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  if (!data) return;
+  const img = await loadImg(data), old = img.height === 32, u = canvas.width / 16, w = variant === 'slim' ? 3 : 4;
+  const part = (sx, sy, sw, sh, dx, dy, flip = false) => {
+    g.save();
+    if (flip) { g.translate((dx + sw) * u, dy * u); g.scale(-1, 1); g.drawImage(img, sx, sy, sw, sh, 0, 0, sw * u, sh * u); }
+    else g.drawImage(img, sx, sy, sw, sh, dx * u, dy * u, sw * u, sh * u);
+    g.restore();
+  };
+  if (!back) {
+    part(8, 8, 8, 8, 4, 0); part(40, 8, 8, 8, 4, 0);
+    part(20, 20, 8, 12, 4, 8); if (!old) part(20, 36, 8, 12, 4, 8);
+    part(44, 20, w, 12, 4 - w, 8); if (!old) part(44, 36, w, 12, 4 - w, 8);
+    if (old) part(44, 20, w, 12, 12, 8, true); else { part(36, 52, w, 12, 12, 8); part(52, 52, w, 12, 12, 8); }
+    part(4, 20, 4, 12, 4, 20); if (!old) part(4, 36, 4, 12, 4, 20);
+    if (old) part(4, 20, 4, 12, 8, 20, true); else { part(20, 52, 4, 12, 8, 20); part(4, 52, 4, 12, 8, 20); }
+  } else {
+    part(24, 8, 8, 8, 4, 0); part(56, 8, 8, 8, 4, 0);
+    part(32, 20, 8, 12, 4, 8); if (!old) part(32, 36, 8, 12, 4, 8);
+    // player's left arm is on the viewer's left from behind
+    if (old) part(48 + w, 20, w, 12, 4 - w, 8, true); else { part(40 + w, 52, w, 12, 4 - w, 8); part(56 + w, 52, w, 12, 4 - w, 8); }
+    part(48 + w, 20, w, 12, 12, 8); if (!old) part(48 + w, 36, w, 12, 12, 8);
+    if (old) part(12, 20, 4, 12, 4, 20, true); else { part(28, 52, 4, 12, 4, 20); part(12, 52, 4, 12, 4, 20); }
+    part(12, 20, 4, 12, 8, 20); if (!old) part(12, 36, 4, 12, 8, 20);
+    if (cape) { const c = await loadImg(cape); const k = c.width / 64; g.drawImage(c, 1 * k, 1 * k, 10 * k, 16 * k, 3 * u, 8 * u, 10 * u, 16 * u); }
+  }
+}
+
+async function drawCape(canvas, data) {
+  const g = canvas.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, canvas.width, canvas.height);
+  const c = await loadImg(data); const k = c.width / 64;
+  g.drawImage(c, 1 * k, 1 * k, 10 * k, 16 * k, 0, 0, canvas.width, canvas.height);
+}
+
+function skinNote(msg, err = false) { const n = $('#skin-note'); n.textContent = msg; n.classList.toggle('err', err); }
+
+async function renderSkins() {
+  const p = skinState.profile;
+  $$('#skin-variant button').forEach(b => b.classList.toggle('on', b.dataset.v === skinState.variant));
+  const cape = p?.capes?.find(c => c.active)?.data || null;
+  await drawSkin($('#skin-front'), p?.skin?.data, skinState.variant);
+  await drawSkin($('#skin-back'), p?.skin?.data, skinState.variant, true, cape);
+  const cg = $('#cape-grid'); cg.innerHTML = '';
+  const caps = p?.capes || [];
+  $('#cape-meta').textContent = p ? (caps.length ? `${caps.length} on this account` : 'This account has no capes') : '';
+  if (p) {
+    const none = document.createElement('button'); none.className = 'cape-card' + (cape ? '' : ' on');
+    none.innerHTML = '<div class="cape-none"></div><span>No cape</span>';
+    none.onclick = () => skinAction(() => L.skins.cape(null), 'Cape hidden');
+    cg.append(none);
+  }
+  for (const c of caps) {
+    const b = document.createElement('button'); b.className = 'cape-card' + (c.active ? ' on' : '');
+    const cv = document.createElement('canvas'); cv.width = 50; cv.height = 80; b.append(cv);
+    const s = document.createElement('span'); s.textContent = c.alias || 'Cape'; b.append(s);
+    if (c.data) drawCape(cv, c.data);
+    b.onclick = () => skinAction(() => L.skins.cape(c.id), `${c.alias || 'Cape'} is on`);
+    cg.append(b);
+  }
+  const lib = await L.skins.library();
+  const sg = $('#skin-grid'); sg.innerHTML = '';
+  if (!lib.length) { sg.innerHTML = '<p class="skin-note">Skins you upload show up here.</p>'; return; }
+  for (const s of lib) {
+    const b = document.createElement('div'); b.className = 'skin-card' + (p?.skin?.data === s.data ? ' on' : ''); b.tabIndex = 0;
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; b.append(cv);
+    const n = document.createElement('span'); n.textContent = s.name; b.append(n);
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.title = 'Take out of the library'; b.append(x);
+    drawSkin(cv, s.data, s.variant);
+    x.onclick = async e => { e.stopPropagation(); await L.skins.remove(s.id); renderSkins(); };
+    b.onclick = () => skinAction(() => L.skins.upload(s.data, s.variant, s.name), `Now wearing ${s.name}`, s.variant);
+    sg.append(b);
+  }
+}
+
+async function skinAction(fn, done, variant) {
+  if (skinState.busy) return;
+  if (!account) { await login(); if (!account) return; }
+  skinState.busy = true; skinNote('Talking to Mojang...');
+  $$('#page-skins button').forEach(b => b.disabled = true);
+  try {
+    skinState.profile = await fn();
+    if (variant) skinState.variant = variant;
+    else if (skinState.profile?.skin) skinState.variant = skinState.profile.skin.variant;
+    skinNote(done + '. It can take a minute to show up on servers.');
+  } catch (e) { skinNote(cleanErr(e), true); }
+  skinState.busy = false;
+  $$('#page-skins button').forEach(b => b.disabled = false);
+  renderSkins();
+}
+
+async function enterSkins(force = false) {
+  if (!account) { skinState.profile = null; skinNote('Sign in with Microsoft to change your skin and cape.'); renderSkins(); return; }
+  if (skinState.loaded && !force) { renderSkins(); return; }
+  skinState.loaded = true;
+  await skinAction(() => L.skins.profile(), 'Loaded your skin');
+}
+
+$$('#skin-variant button').forEach(b => b.onclick = () => {
+  const v = b.dataset.v; if (v === skinState.variant) return;
+  const cur = skinState.profile?.skin?.data;
+  if (!cur) { skinState.variant = v; renderSkins(); return; }
+  skinAction(() => L.skins.upload(cur, v, 'Current skin'), v === 'slim' ? 'Slim arms on' : 'Wide arms on', v);
+});
+$('#skin-upload').onclick = async () => {
+  let f;
+  try { f = await L.skins.pick(); } catch (e) { skinNote(cleanErr(e), true); return; }
+  if (!f) return;
+  skinAction(() => L.skins.upload(f.data, skinState.variant, f.name), `Uploaded ${f.name}`, skinState.variant);
+};
+$('#skin-reset').onclick = () => skinAction(() => L.skins.reset(), 'Back to the default skin');
+$('#skin-refresh').onclick = () => enterSkins(true);

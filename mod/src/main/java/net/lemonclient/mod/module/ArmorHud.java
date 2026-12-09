@@ -8,87 +8,118 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Worn armour with durability left. By default it sits in a row just left of the hotbar (past the
- * offhand slot); the Layout setting switches to the old column with the held item.
+ * Worn armour with durability left. The number sits beside each piece, never on top of it.
+ * By default a 2 by 2 block just left of the hotbar; a row or a column if you prefer.
  */
 final class ArmorHud extends HudModule {
-	public static final Setting LAYOUT = new Setting("layout", "layout-grid", "Layout", 0, 1, 1, 0, "");
-	private static final EquipmentSlot[] ROW = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
-	private static final EquipmentSlot[] COLUMN = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND };
-	private static final int CELL = 20; // icon 16 + gap; the number sits in the icon's corner like a stack count
+	public static final Setting LAYOUT = Module.choice("arrangement", "Layout", 0, "By the hotbar", "Row", "Column").in("Layout");
+	public static final Setting SHOW = Module.choice("show", "Durability", 0, "Number", "Percent", "Bar", "Hidden").in("Layout");
+	public static final Setting HELD = Module.toggle("held", "Held item", false).in("Show");
+	public static final Setting OFFHAND = Module.toggle("offhand", "Offhand item", false).in("Show");
+	public static final Setting COLORS = Module.toggle("colors", "Colour by durability", true).in("Show");
+	public static final Setting EMPTY = Module.toggle("empty", "Keep empty slots", false).in("Show");
+	private static final EquipmentSlot[] ARMOR = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
 
 	ArmorHud() { super("armor", "Armor status", "Your armour with durability, next to the hotbar", "shield", Category.PVP, false, 0.90f, 0.60f); }
 
-	@Override public List<Setting> settings() { return List.of(LAYOUT); }
-	@Override public String display(Setting s, float v) { return s == LAYOUT ? (v >= 0.5f ? "Column" : "By the hotbar") : null; }
+	@Override public List<Setting> settings() { return List.of(LAYOUT, SHOW, HELD, OFFHAND, COLORS, EMPTY); }
 
-	private boolean row() { return value(LAYOUT) < 0.5f; }
-	private EquipmentSlot[] slots() { return row() ? ROW : COLUMN; }
+	private int layout() { return choice(LAYOUT); }
 
-	private ItemStack[] stacks(MinecraftClient mc, boolean preview) {
-		EquipmentSlot[] slots = slots();
-		ItemStack[] out = new ItemStack[slots.length];
-		for (int i = 0; i < slots.length; i++) out[i] = mc.player == null ? ItemStack.EMPTY : mc.player.getEquippedStack(slots[i]);
+	private List<ItemStack> stacks(MinecraftClient mc, boolean preview) {
+		List<EquipmentSlot> slots = new ArrayList<>(List.of(ARMOR));
+		if (on(HELD)) slots.add(EquipmentSlot.MAINHAND);
+		if (on(OFFHAND)) slots.add(EquipmentSlot.OFFHAND);
+		List<ItemStack> out = new ArrayList<>();
 		boolean any = false;
-		for (ItemStack s : out) any |= !s.isEmpty();
+		for (EquipmentSlot s : slots) {
+			ItemStack st = mc.player == null ? ItemStack.EMPTY : mc.player.getEquippedStack(s);
+			any |= !st.isEmpty();
+			if (!st.isEmpty() || on(EMPTY)) out.add(st);
+		}
 		if (!any && preview) {
-			ItemStack[] demo = { new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE), new ItemStack(Items.DIAMOND_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS), new ItemStack(Items.DIAMOND_SWORD) };
-			out = java.util.Arrays.copyOf(demo, slots.length);
+			out.clear();
+			out.add(new ItemStack(Items.DIAMOND_HELMET)); out.add(new ItemStack(Items.DIAMOND_CHESTPLATE));
+			out.add(new ItemStack(Items.DIAMOND_LEGGINGS)); out.add(new ItemStack(Items.DIAMOND_BOOTS));
+			if (on(HELD)) out.add(new ItemStack(Items.DIAMOND_SWORD));
+			if (on(OFFHAND)) out.add(new ItemStack(Items.TOTEM_OF_UNDYING));
+			for (int i = 0; i < out.size(); i++) out.get(i).setDamage(out.get(i).getMaxDamage() * i / 7);
 		}
 		return out;
 	}
 
-	@Override public int width(MinecraftClient mc, boolean preview) { return row() ? ROW.length * CELL + 2 : 62; }
-	@Override public int height(MinecraftClient mc, boolean preview) { return row() ? 18 : COLUMN.length * 18 + 2; }
+	private String label(ItemStack st) {
+		if (st.isEmpty()) return null;
+		int mode = choice(SHOW);
+		if (st.isDamageable()) {
+			int left = st.getMaxDamage() - st.getDamage();
+			return switch (mode) { case 0 -> String.valueOf(left); case 1 -> Math.round(100f * left / st.getMaxDamage()) + "%"; default -> null; };
+		}
+		return st.getCount() > 1 && mode != 3 ? String.valueOf(st.getCount()) : null;
+	}
 
-	// Until the player drags it, the row hugs the hotbar: its right edge 30 px left of the hotbar
+	/** Width of one item with its number, the same for all so they line up. */
+	private int cellW(MinecraftClient mc, List<ItemStack> st) {
+		int tw = 0;
+		for (ItemStack s : st) { String l = label(s); if (l != null) tw = Math.max(tw, mc.textRenderer.getWidth(l)); }
+		if (choice(SHOW) == 2) tw = 22;
+		return 16 + (tw > 0 ? tw + 3 : 0) + 3;
+	}
+
+	private int cols(int n) { return switch (layout()) { case 0 -> 2; case 1 -> Math.max(1, n); default -> 1; }; }
+
+	@Override public int width(MinecraftClient mc, boolean preview) {
+		List<ItemStack> st = stacks(mc, preview);
+		if (st.isEmpty()) return 0;
+		return cols(st.size()) * cellW(mc, st) + 2;
+	}
+	@Override public int height(MinecraftClient mc, boolean preview) {
+		List<ItemStack> st = stacks(mc, preview);
+		if (st.isEmpty()) return 0;
+		int c = cols(st.size());
+		return (st.size() + c - 1) / c * 18 + 1;
+	}
+
+	// Until the player drags it, the block hugs the hotbar: right edge 30 px left of the hotbar
 	// (room for the offhand slot), bottom aligned with it.
 	@Override public float x(int screenW) {
-		if (state().x >= 0 || !row()) return super.x(screenW);
+		if (state().x >= 0 || layout() == 2) return super.x(screenW);
 		MinecraftClient mc = MinecraftClient.getInstance();
 		return Math.max(0, screenW / 2f - 91 - 30 - width(mc, false) * state().scale);
 	}
 	@Override public float y(int screenH) {
-		if (state().y >= 0 || !row()) return super.y(screenH);
+		if (state().y >= 0 || layout() == 2) return super.y(screenH);
 		MinecraftClient mc = MinecraftClient.getInstance();
 		return screenH - 1 - height(mc, false) * state().scale;
 	}
 
 	@Override
 	public void draw(DrawContext ctx, MinecraftClient mc, boolean preview) {
-		ItemStack[] st = stacks(mc, preview);
-		boolean any = false;
-		for (ItemStack s : st) any |= !s.isEmpty();
-		if (!any) return;
+		List<ItemStack> st = stacks(mc, preview);
+		if (st.isEmpty()) return;
 		Config.ModuleState s = state();
-		if (s.background) Ui.round(ctx, 0, 0, width(mc, preview), height(mc, preview), 4, 0x88000000);
-		boolean row = row();
-		int x = row ? 2 : 2, y = 1;
-		for (ItemStack stack : st) {
-			if (!stack.isEmpty()) {
-				ctx.drawItem(stack, x, y);
-				String t = null;
-				int col = s.color;
-				if (stack.isDamageable()) {
-					int left = stack.getMaxDamage() - stack.getDamage();
-					t = String.valueOf(left);
-					float f = left / (float) stack.getMaxDamage();
-					col = f > 0.5f ? s.color : f > 0.2f ? 0xFFFFC14D : 0xFFFF5A52;
-				} else if (stack.getCount() > 1) t = "x" + stack.getCount();
-				if (t != null && row) {
-					// three quarter size in the bottom right corner, like a stack count, so four fit beside the hotbar
-					var m = ctx.getMatrices();
-					m.pushMatrix();
-					m.translate(x + 17 - mc.textRenderer.getWidth(t) * 0.75f, y + 11);
-					m.scale(0.75f, 0.75f);
-					ctx.drawText(mc.textRenderer, t, 0, 0, col, true);
-					m.popMatrix();
-				} else if (t != null) ctx.drawText(mc.textRenderer, t, x + 18, y + 4, col, s.shadow);
+		int w = width(mc, preview), h = height(mc, preview);
+		if (s.background) Ui.round(ctx, 0, 0, w, h, 4, 0x88000000);
+		int cw = cellW(mc, st), cols = cols(st.size()), mode = choice(SHOW);
+		for (int i = 0; i < st.size(); i++) {
+			ItemStack stack = st.get(i);
+			int x = 1 + (i % cols) * cw, y = 1 + (i / cols) * 18;
+			if (stack.isEmpty()) { Ui.round(ctx, x, y, x + 16, y + 16, 3, 0x33FFFFFF); continue; }
+			ctx.drawItem(stack, x, y);
+			float f = stack.isDamageable() ? (stack.getMaxDamage() - stack.getDamage()) / (float) stack.getMaxDamage() : 1;
+			int col = !on(COLORS) || f > 0.5f ? s.color : f > 0.2f ? 0xFFFFC14D : 0xFFFF5A52;
+			if (mode == 2 && stack.isDamageable()) {
+				int bx = x + 19, by = y + 7;
+				ctx.fill(bx, by, bx + 22, by + 3, 0x66000000);
+				ctx.fill(bx, by, bx + Math.round(22 * f), by + 3, col | 0xFF000000);
+				continue;
 			}
-			if (row) x += CELL; else y += 18;
+			String t = label(stack);
+			if (t != null) ctx.drawText(mc.textRenderer, t, x + 19, y + 4, col, s.shadow);
 		}
 	}
 }

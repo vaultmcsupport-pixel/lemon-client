@@ -29,6 +29,17 @@ contextBridge.exposeInMainWorld('lemon', {
     login: () => ipcRenderer.invoke('account:login'),
     logout: () => ipcRenderer.invoke('account:logout'),
   },
+  skins: {
+    profile: () => ipcRenderer.invoke('skins:profile'),
+    upload: (data, variant, name) => ipcRenderer.invoke('skins:upload', data, variant, name),
+    reset: () => ipcRenderer.invoke('skins:reset'),
+    cape: id => ipcRenderer.invoke('skins:cape', id),
+    library: () => ipcRenderer.invoke('skins:library'),
+    save: (data, variant, name) => ipcRenderer.invoke('skins:save', data, variant, name),
+    rename: (id, name) => ipcRenderer.invoke('skins:rename', id, name),
+    remove: id => ipcRenderer.invoke('skins:remove', id),
+    pick: () => ipcRenderer.invoke('skins:pick'),
+  },
   launch: (instanceId, world) => ipcRenderer.invoke('game:launch', instanceId, world),
   stop: () => ipcRenderer.invoke('game:stop'),
   instances: {

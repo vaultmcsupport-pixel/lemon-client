@@ -16,6 +16,7 @@ const { NowPlaying } = require('./lyrics');
 const diagnose = require('./diagnose');
 const AdmZip = require('adm-zip');
 const importer = require('./importer');
+const { Skins } = require('./skins');
 let lastScan = new Map(); // dir -> scanned instance, so only scanned folders can be imported
 let nowPlaying = null;
 // Which now-playing modules (Lyrics, Now playing) are on in this instance, read from the mod's config every few seconds.
@@ -225,6 +226,7 @@ ipcMain.handle('account:login', async () => {
 
 ipcMain.handle('account:logout', () => {
   store.set({ account: null });
+  if (skins) skins.token = null;
   return null;
 });
 
@@ -237,6 +239,26 @@ async function freshMinecraftAuth() {
   store.set({ account: { name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() } });
   return mc.mclc();
 }
+
+// ---- skins and capes ----
+let skins = null;
+const sk = () => skins || (skins = new Skins(async () => (await freshMinecraftAuth()).access_token, path.join(userData(), 'skins')));
+const skinCall = fn => async (...a) => { if (!store.get('account')) throw new Error('Sign in with your Microsoft account first.'); return fn(...a); };
+ipcMain.handle('skins:profile', skinCall(() => sk().profile()));
+ipcMain.handle('skins:upload', skinCall((_e, data, variant, name) => { sk().remember(data, variant, name); return sk().upload(data, variant); }));
+ipcMain.handle('skins:reset', skinCall(() => sk().reset()));
+ipcMain.handle('skins:cape', skinCall((_e, id) => sk().cape(id || null)));
+ipcMain.handle('skins:library', () => sk().list());
+ipcMain.handle('skins:save', (_e, data, variant, name) => sk().remember(data, variant, name));
+ipcMain.handle('skins:rename', (_e, id, name) => sk().rename(String(id), name));
+ipcMain.handle('skins:remove', (_e, id) => sk().remove(String(id)));
+ipcMain.handle('skins:pick', async () => {
+  const r = await dialog.showOpenDialog({ title: 'Choose a skin', filters: [{ name: 'Skin', extensions: ['png'] }], properties: ['openFile'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const buf = fs.readFileSync(r.filePaths[0]);
+  require('./skins').checkPng(buf);
+  return { data: 'data:image/png;base64,' + buf.toString('base64'), name: path.basename(r.filePaths[0], '.png').slice(0, 32) };
+});
 
 // ---- updates ----
 ipcMain.handle('update:info', () => ({ version: app.getVersion(), status: lastUpdateStatus }));

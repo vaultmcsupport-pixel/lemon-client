@@ -626,3 +626,24 @@ html.anim:not(.reduced) #b-results > .item:nth-child(n+6), html.anim:not(.reduce
 .proj-actions .btn.done, .btn.done:disabled { background: rgba(76, 195, 138, .14); color: var(--pos); box-shadow: none; opacity: 1; }
 .ver-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .btn-2:disabled { opacity: .45; cursor: default; }
+
+/* skins */
+.skin-top { display: flex; gap: 24px; align-items: stretch; }
+.skin-stage { display: flex; gap: 16px; padding: 20px 28px; border-radius: 16px; align-items: center; }
+.skin-stage canvas { width: 120px; height: 240px; image-rendering: pixelated; }
+.skin-side { display: flex; flex-direction: column; gap: 16px; justify-content: center; min-width: 0; }
+.skin-note { color: var(--text-2); max-width: 420px; line-height: 1.5; }
+.skin-note.err { color: #e5867a; }
+.srow-inline { display: flex; align-items: center; gap: 12px; }
+.skin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cape-grid, .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }
+.cape-card, .skin-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); color: var(--text); }
+.cape-card:hover, .skin-card:hover { background: rgba(255, 255, 255, .07); }
+.cape-card.on, .skin-card.on { border-color: var(--accent); }
+.cape-card canvas { width: 50px; height: 80px; image-rendering: pixelated; }
+.skin-card canvas { width: 48px; height: 96px; image-rendering: pixelated; }
+.cape-card span, .skin-card span { font-size: 12px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skin-card .x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 6px; color: var(--text-2); opacity: 0; }
+.skin-card:hover .x { opacity: 1; }
+.skin-card .x:hover { background: var(--line-2); color: var(--text); }
+.cape-none { width: 50px; height: 80px; border: 1px dashed var(--line-2); border-radius: 4px; }

@@ -9,12 +9,16 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 
-/** Drag enabled HUD modules around. Snaps to the screen edges and centre lines. */
+/**
+ * Drag enabled HUD modules around and snap them to the edges and centre lines. Drag the corner
+ * handle to resize, right click for the module's settings, and the cross hides it.
+ */
 public class HudEditorScreen extends Screen {
-	private static final int SNAP = 4;
+	private static final int SNAP = 4, HANDLE = 5, CLOSE = 7;
 	private final Screen parent;
-	private HudModule dragging;
+	private HudModule dragging, resizing;
 	private double offX, offY;
+	private float startScale, startDist;
 	private boolean snapX, snapY;
 
 	public HudEditorScreen(Screen parent) {
@@ -31,19 +35,37 @@ public class HudEditorScreen extends Screen {
 
 	@Override
 	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-		int accent = Config.get.accent;
+		int accent = Config.get.accent | 0xFF000000;
 		if (dragging != null) {
 			if (snapX) ctx.fill(width / 2, 0, width / 2 + 1, height, Ui.alpha(accent, 0.6f));
 			if (snapY) ctx.fill(0, height / 2, width, height / 2 + 1, Ui.alpha(accent, 0.6f));
 		}
+		HudModule hovered = at(mouseX, mouseY);
 		for (HudModule m : Modules.HUD) {
 			if (!m.enabled()) continue;
 			Modules.draw(ctx, client, m, width, height, true);
 			int[] b = bounds(m);
-			boolean hov = Ui.inside(mouseX, mouseY, b[0], b[1], b[2], b[3]);
-			Ui.outline(ctx, b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2, 3, m == dragging ? accent : hov ? 0xCCFFFFFF : 0x55FFFFFF);
+			boolean active = m == dragging || m == resizing, hov = m == hovered;
+			Ui.outline(ctx, b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2, 3, active ? accent : hov ? 0xCCFFFFFF : 0x55FFFFFF);
+			if (hov || active) {
+				// resize handle in the bottom right corner
+				int hx = b[2] + 2, hy = b[3] + 2;
+				ctx.fill(hx - HANDLE, hy - HANDLE, hx + 1, hy + 1, active && m == resizing ? accent : 0xEEFFFFFF);
+				// cross in the top right corner hides the module
+				int cx = b[2] + 2 - CLOSE, cy = b[1] - 2;
+				boolean ch = Ui.inside(mouseX, mouseY, cx, cy, cx + CLOSE + 1, cy + CLOSE + 1);
+				Ui.round(ctx, cx, cy, cx + CLOSE + 1, cy + CLOSE + 1, 2, ch ? 0xFFFF5A52 : 0xDD1A1A1E);
+				for (int i = 1; i < CLOSE; i++) {
+					ctx.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, 0xFFFFFFFF);
+					ctx.fill(cx + CLOSE - i, cy + i, cx + CLOSE - i + 1, cy + i + 1, 0xFFFFFFFF);
+				}
+				String label = m.name + "  " + Math.round(Modules.scale(m) * 100) + "%";
+				int lw = textRenderer.getWidth(label), ly = b[1] - 14 < 0 ? b[3] + 4 : b[1] - 14;
+				Ui.round(ctx, b[0] - 2, ly, b[0] + lw + 4, ly + 11, 3, 0xDD141416);
+				ctx.drawText(textRenderer, label, b[0] + 1, ly + 2, 0xFFEDEDED, false);
+			}
 		}
-		String tip = "Drag modules to move them. Scroll over one to resize. Esc to go back";
+		String tip = "Drag to move. Drag the corner or scroll to resize. Right click for settings. Esc to go back";
 		int tw = textRenderer.getWidth(tip);
 		Ui.round(ctx, (width - tw) / 2 - 8, height - 28, (width + tw) / 2 + 8, height - 12, 5, 0xCC141416);
 		ctx.drawText(textRenderer, tip, (width - tw) / 2, height - 24, 0xFFEDEDED, false);
@@ -51,7 +73,7 @@ public class HudEditorScreen extends Screen {
 
 	private int[] bounds(HudModule m) {
 		float sc = Modules.scale(m);
-		int w = Math.round(m.width(client, true) * sc), h = Math.round(m.height(client, true) * sc);
+		int w = Math.max(8, Math.round(m.width(client, true) * sc)), h = Math.max(8, Math.round(m.height(client, true) * sc));
 		float[] p = Modules.position(client, m, width, height, true);
 		int x = Math.round(p[0]), y = Math.round(p[1]);
 		return new int[] { x, y, x + w, y + h };
@@ -62,7 +84,7 @@ public class HudEditorScreen extends Screen {
 			HudModule m = Modules.HUD.get(i);
 			if (!m.enabled()) continue;
 			int[] b = bounds(m);
-			if (Ui.inside(mx, my, b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2)) return m;
+			if (Ui.inside(mx, my, b[0] - 2, b[1] - 2, b[2] + 3, b[3] + 3)) return m;
 		}
 		return null;
 	}
@@ -70,16 +92,45 @@ public class HudEditorScreen extends Screen {
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		HudModule m = at(click.x(), click.y());
-		if (m != null && click.button() == 0) {
-			int[] b = bounds(m);
-			dragging = m; offX = click.x() - b[0]; offY = click.y() - b[1];
+		if (m == null) return super.mouseClicked(click, doubled);
+		int[] b = bounds(m);
+		if (click.button() == 1) {
+			Sfx.play(Sfx.OPEN);
+			client.setScreen(LemonMenuScreen.forModule(this, m));
 			return true;
 		}
-		return super.mouseClicked(click, doubled);
+		if (click.button() != 0) return true;
+		int cx = b[2] + 2 - CLOSE, cy = b[1] - 2;
+		if (Ui.inside(click.x(), click.y(), cx, cy, cx + CLOSE + 1, cy + CLOSE + 1)) {
+			m.setEnabled(false);
+			Sfx.play(Sfx.OFF);
+			return true;
+		}
+		if (click.x() >= b[2] + 2 - HANDLE - 1 && click.y() >= b[3] + 2 - HANDLE - 1) {
+			// resize from the top left corner, so the module grows toward the mouse
+			resizing = m; startScale = Modules.scale(m);
+			startDist = (float) Math.max(4, Math.hypot(click.x() - b[0], click.y() - b[1]));
+			if (m.defaultPosition()) pin(m, b);
+			return true;
+		}
+		dragging = m; offX = click.x() - b[0]; offY = click.y() - b[1];
+		return true;
+	}
+
+	/** A module still on its automatic spot gets a fixed one, so resizing it does not move it. */
+	private void pin(HudModule m, int[] b) {
+		m.state().x = (float) b[0] / width;
+		m.state().y = (float) b[1] / height;
 	}
 
 	@Override
 	public boolean mouseDragged(Click click, double dx, double dy) {
+		if (resizing != null) {
+			int[] b = bounds(resizing);
+			float d = (float) Math.hypot(click.x() - b[0], click.y() - b[1]);
+			resizing.state().scale = MathHelper.clamp(Math.round(startScale * d / startDist * 20) / 20f, 0.5f, 3f);
+			return true;
+		}
 		if (dragging == null) return super.mouseDragged(click, dx, dy);
 		int[] b = bounds(dragging);
 		int w = b[2] - b[0], h = b[3] - b[1];
@@ -96,7 +147,7 @@ public class HudEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(Click click) {
-		if (dragging != null) { dragging = null; snapX = snapY = false; Config.save(); return true; }
+		if (dragging != null || resizing != null) { dragging = resizing = null; snapX = snapY = false; Config.save(); return true; }
 		return super.mouseReleased(click);
 	}
 
