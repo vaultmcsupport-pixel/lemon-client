@@ -1,0 +1,124 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
+}
+
+// Fabric API build for each supported Minecraft version
+def FAPI = [
+    '26.1.2': '0.155.4+26.1.2',
+    '26.2'  : '0.161.1+26.2',
+    '26.3'  : '0.169.0+26.3',
+    '26.4'  : '0.169.3+26.4',
+]
+def mc = project.mc
+// the range fabric.mod.json accepts: the 26.1.2 build also runs 26.1 and 26.1.1
+def RANGE = [ '26.1.2': '>=26.1 <26.2', '26.2': '~26.2', '26.3': '~26.3', '26.4': '~26.4' ]
+
+version = "${project.mod_version}+${mc}"
+group = 'net.lemonclient'
+base { archivesName = 'lemonclient' }
+
+// Shared code lives in ../mod (written for 1.21.11). For 26.x it is copied into build/gen and
+// rewritten on the way: renames.txt (every 26.x) and versions/<mc>/renames.txt hold
+// "regex => replacement" lines, and blocks in the shared code switch per version:
+//   //#if 26        lines below starting with "//? " are uncommented for 26.x
+//   //#else         lines below are commented out for 26.x
+//   //#endif
+// Whole classes that differ too much go in versions/<mc>/java and replace the shared copy.
+// Changes pile up: 26.3 also gets the 26.2 rules and classes, and so on.
+def ORDER = ['26.1.2', '26.2', '26.3', '26.4']
+def CHAIN = ORDER.subList(0, ORDER.indexOf(mc) + 1)
+def readRules = { f ->
+    def out = []
+    if (f.exists()) f.eachLine { l ->
+        def t = l.trim()
+        if (t && !t.startsWith('#') && t.contains('=>')) {
+            def i = t.indexOf('=>')
+            out << [java.util.regex.Pattern.compile(t.substring(0, i).trim()), t.substring(i + 2).trim()]
+        }
+    }
+    out
+}
+def verRules = CHAIN.collectEntries { [(it): readRules(file("versions/${it}/renames.txt"))] }
+def rules = readRules(file('renames.txt')) + CHAIN.collectMany { verRules[it] }
+def gen = layout.buildDirectory.dir('gen/java')
+tasks.register('prepareSources') {
+    inputs.property('mc', mc)
+    inputs.property('lemonTest', project.hasProperty('lemonTest'))
+    inputs.dir('../mod/src/main/java')
+    inputs.files(fileTree('.') { include 'renames.txt'; include 'versions/**' })
+    outputs.dir(gen)
+    doLast {
+        def out = gen.get().asFile
+        out.deleteDir()
+        def src = file('../mod/src/main/java')
+        def NL = System.lineSeparator()
+        fileTree(src).each { f ->
+            def rel = src.toPath().relativize(f.toPath()).toString()
+            def dest = new File(out, rel)
+            dest.parentFile.mkdirs()
+            def mode = 0
+            def sb = new StringBuilder()
+            f.readLines().each { String line ->
+                def t = line.trim()
+                if (t.startsWith('//#if 26')) { mode = 1 }
+                else if (t.startsWith('//#else')) { mode = 2 }
+                else if (t.startsWith('//#endif')) { mode = 0 }
+                else if (mode == 1) { line = line.replaceFirst('^(\\s*)//\\? ', '$1') }
+                else if (mode == 2) { line = '//' + line }
+                else { rules.each { r -> line = r[0].matcher(line).replaceAll(r[1]) } }
+                sb.append(line).append(NL)
+            }
+            dest.text = sb.toString()
+        }
+        // Replacement classes: written for one version, then given the rules of every later one.
+        (['26'] + CHAIN).eachWithIndex { v, k ->
+            def ov = file("versions/${v}/java")
+            if (!ov.exists()) return
+            def later = (k == 0 ? CHAIN.drop(1) : CHAIN.drop(k)).collectMany { verRules[it] }
+            fileTree(ov).each { f ->
+                def rel = ov.toPath().relativize(f.toPath()).toString()
+                if (rel.endsWith('LemonTest.java') && !project.hasProperty('lemonTest')) return // test hook, never shipped
+                def dest = new File(out, rel); dest.parentFile.mkdirs()
+                def t = f.text
+                if (rel.endsWith('.java')) t = t.readLines().collect { line -> def x = line; later.each { r -> x = r[0].matcher(x).replaceAll(r[1]) }; x }.join(NL) + NL
+                dest.text = t
+            }
+        }
+    }
+}
+sourceSets.main.java.srcDirs = [gen]
+sourceSets.main.resources.srcDirs = ['../mod/src/main/resources', "versions/${mc}/resources"]
+tasks.named('compileJava') { dependsOn 'prepareSources' }
+
+repositories {
+    maven { url = 'https://maven.terraformersmc.com/releases/' }
+}
+
+dependencies {
+    // only for the "mod settings" list in Lemon's menu; any recent Mod Menu has the same API
+    compileOnly('com.terraformersmc:modmenu:20.0.4') { transitive = false }
+    minecraft "com.mojang:minecraft:${mc}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${FAPI[mc]}"
+}
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'mcRange', RANGE[mc]
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+        filter { line -> line.replace('"minecraft": "~1.21.11"', "\"minecraft\": \"${RANGE[mc]}\"") }
+    }
+    // versions/<v>/mixins.txt: extra client mixins that only exist from that version on
+    def extra = CHAIN.collectMany { v -> def f = file("versions/${v}/mixins.txt"); f.exists() ? f.readLines()*.trim().findAll { it } : [] }
+    inputs.property 'extraMixins', extra.join(',')
+    filesMatching('lemonclient.mixins.json') {
+        filter { it.replace('"JAVA_21"', '"JAVA_25"') }
+        def head = '"client": [' + extra.collect { m -> '"' + m + '", ' }.join('')
+        if (extra) filter { line -> line.replaceFirst(/"client"\s*:\s*\[/, java.util.regex.Matcher.quoteReplacement(head)) }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 25; it.options.compilerArgs += ['-Xmaxerrs', '5000'] }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }

@@ -9,10 +9,10 @@ import net.minecraft.world.item.Items;
 /** The 27 slots of the main inventory, so you can see what you carry without opening it. */
 final class InventoryHud extends HudModule {
 	private static final int S = 18, P = 3;
-	private static final ItemStack[] SAMPLE = {
+	private static final class Sample { static final ItemStack[] SAMPLE = {
 		new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.GOLDEN_APPLE, 12), ItemStack.EMPTY, new ItemStack(Items.ENDER_PEARL, 16),
 		ItemStack.EMPTY, new ItemStack(Items.OAK_LOG, 32), new ItemStack(Items.DIAMOND, 7), ItemStack.EMPTY, new ItemStack(Items.ARROW, 48),
-	};
+	}; }
 
 	InventoryHud() { super("inventory", "Inventory", "Your main inventory on screen", "box", Category.HUD, false, 1f, 1f); }
 
@@ -21,7 +21,7 @@ final class InventoryHud extends HudModule {
 	@Override public int height(Minecraft mc, boolean preview) { return 3 * S + P * 2; }
 
 	private ItemStack stack(Minecraft mc, int i, boolean preview) {
-		if (mc.player == null) return preview && i < SAMPLE.length ? SAMPLE[i] : ItemStack.EMPTY;
+		if (mc.player == null) return preview && i < Sample.SAMPLE.length ? Sample.SAMPLE[i] : ItemStack.EMPTY;
 		return mc.player.getInventory().getItem(9 + i);
 	}
 

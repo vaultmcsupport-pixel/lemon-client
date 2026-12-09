@@ -9,7 +9,16 @@ const MANIFEST_URL = 'https://raw.githubusercontent.com/vaultmcsupport-pixel/lem
 const BUNDLED = path.join(__dirname, '..', 'pack', 'lemon-pack.json');
 
 // Lemon Client's own mod (Right Shift menu, HUD modules, emotes), built from mod/ and shipped inside the app.
-const LEMON_MOD = { id: 'lemonclient', file: 'lemonclient.jar', src: path.join(__dirname, '..', 'pack', 'mods', 'lemonclient.jar'), versions: ['1.21.11'] };
+// One jar per Minecraft version it was built for (mod/ for 1.21.11, mod26/ for 26.x); every
+// instance gets the right one, always installed as lemonclient.jar.
+const MODS_DIR = path.join(__dirname, '..', 'pack', 'mods');
+const LEMON_JARS = {
+  '1.21.11': 'lemonclient.jar',
+  '26.1': 'lemonclient-26.1.jar', '26.1.1': 'lemonclient-26.1.jar', '26.1.2': 'lemonclient-26.1.jar',
+  '26.2': 'lemonclient-26.2.jar', '26.3': 'lemonclient-26.3.jar', '26.4': 'lemonclient-26.4.jar',
+};
+const lemonJar = v => { const f = LEMON_JARS[v]; return f && fs.existsSync(path.join(MODS_DIR, f)) ? path.join(MODS_DIR, f) : null; };
+const LEMON_MOD = { id: 'lemonclient', file: 'lemonclient.jar' };
 
 // The newest revision wins, wherever it came from: GitHub, the last download, or the copy
 // shipped with the app. An app update can carry a newer pack than GitHub has seen yet.
@@ -71,7 +80,8 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
   const m = await manifest(cacheDir);
   const want = wanted(m, inst);
   const wantIds = new Set(want.map(x => x.id));
-  const lemonMod = inst.loader === 'fabric' && LEMON_MOD.versions.includes(inst.version) && !(inst.removed || []).includes(LEMON_MOD.id);
+  const lemonSrc = inst.loader === 'fabric' && !(inst.removed || []).includes(LEMON_MOD.id) ? lemonJar(inst.version) : null;
+  const lemonMod = !!lemonSrc;
   if (lemonMod) wantIds.add(LEMON_MOD.id);
   const skipped = [];
 
@@ -106,7 +116,7 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
     }
   }
   if (lemonMod) {
-    try { installLemonMod(dir); } catch (e) { skipped.push('Lemon Client mod'); }
+    try { installLemonMod(dir, lemonSrc); } catch (e) { skipped.push('Lemon Client mod'); }
   }
   await pruneDeps(dir, onStatus);
   return { skipped, revision: m.revision };
@@ -141,8 +151,8 @@ async function pruneDeps(dir, onStatus) {
 
 // Copies the bundled mod in when it is missing or different. Read and write instead of
 // copyFile so it also works from inside the packed app.asar.
-function installLemonMod(dir) {
-  const buf = fs.readFileSync(LEMON_MOD.src);
+function installLemonMod(dir, src) {
+  const buf = fs.readFileSync(src);
   const cur = modrinth.readIndex(dir)[LEMON_MOD.id];
   const off = !!(cur && cur.disabled);
   const dest = path.join(dir, 'mods', LEMON_MOD.file + (off ? '.disabled' : ''));
@@ -169,4 +179,4 @@ function writeBranding(dir, version) {
   fs.writeFileSync(path.join(cfg, 'customwindowtitle-client.toml'), `title = 'Lemon Client ${version}'\n`);
 }
 
-module.exports = { manifest, wanted, sync, writeBranding, setLimit };
+module.exports = { lemonJar, manifest, wanted, sync, writeBranding, setLimit };

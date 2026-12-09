@@ -28,9 +28,10 @@ public final class Modules {
 	public static Module FULLBRIGHT;
 
 	private static long joinedAt = 0;
-	private static final ItemStack FEATHER = new ItemStack(Items.FEATHER), CLOCK = new ItemStack(Items.CLOCK), GRASS = new ItemStack(Items.GRASS_BLOCK),
+	// built on first draw: on 26.x items can't be created while the game is still starting
+	private static final class Ic { static final ItemStack FEATHER = new ItemStack(Items.FEATHER), CLOCK = new ItemStack(Items.CLOCK), GRASS = new ItemStack(Items.GRASS_BLOCK),
 		SAPLING = new ItemStack(Items.OAK_SAPLING), TORCH = new ItemStack(Items.TORCH), TOTEM = new ItemStack(Items.TOTEM_OF_UNDYING),
-		ARROW = new ItemStack(Items.ARROW), CARROT = new ItemStack(Items.GOLDEN_CARROT);
+		ARROW = new ItemStack(Items.ARROW), CARROT = new ItemStack(Items.GOLDEN_CARROT); }
 
 	private static <T extends Module> T add(T m) {
 		ALL.add(m);
@@ -87,7 +88,7 @@ public final class Modules {
 			}
 			@Override protected String sample() { return "9.2"; }
 			@Override protected String label() { return on(UNIT_ON) ? new String[] { "m/s", "b/s", "km/h", "mph" }[Math.max(0, Math.min(3, choice(UNIT)))] : null; }
-			@Override protected ItemStack item(Minecraft mc) { return on(ICON) ? FEATHER : null; }
+			@Override protected ItemStack item(Minecraft mc) { return on(ICON) ? Ic.FEATHER : null; }
 		});
 		add(new Text("clock", "Clock", "Real-world time", "clock", Category.HUD, false, 0.92f, 0.01f) {
 			private final Setting H24 = Module.toggle("h24", "24-hour time", true), SECONDS = Module.toggle("seconds", "Show seconds", false),
@@ -99,7 +100,7 @@ public final class Modules {
 				if (!on(H24) && on(AMPM)) pat += " a";
 				return LocalTime.now().format(DateTimeFormatter.ofPattern(pat, Locale.ENGLISH));
 			}
-			@Override protected ItemStack item(Minecraft mc) { return on(ICON) ? CLOCK : null; }
+			@Override protected ItemStack item(Minecraft mc) { return on(ICON) ? Ic.CLOCK : null; }
 		});
 		add(new Text("playtime", "Session time", "How long you have been in this world or server", "timer", Category.HUD, false, 0.92f, 0.05f) {
 			@Override protected String text(Minecraft mc) {
@@ -151,7 +152,7 @@ public final class Modules {
 				return s == null ? null : s.ip;
 			}
 			@Override protected String sample() { return "play.example.net"; }
-			@Override protected ItemStack item(Minecraft mc) { return GRASS; }
+			@Override protected ItemStack item(Minecraft mc) { return Ic.GRASS; }
 		});
 
 		// ---------- World ----------
@@ -167,7 +168,7 @@ public final class Modules {
 				return mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(k -> pretty(k.identifier().getPath())).orElse(null);
 			}
 			@Override protected String sample() { return "Cherry Grove"; }
-			@Override protected ItemStack item(Minecraft mc) { return SAPLING; }
+			@Override protected ItemStack item(Minecraft mc) { return Ic.SAPLING; }
 		});
 		add(new Text("light", "Light level", "Block light where you stand. Red means mobs can spawn", "lightbulb", Category.WORLD, false, 0.92f, 0.21f) {
 			@Override protected String text(Minecraft mc) {
@@ -176,7 +177,7 @@ public final class Modules {
 				return String.valueOf(mc.level.getBrightness(LightLayer.BLOCK, p));
 			}
 			@Override protected String sample() { return "7"; }
-			@Override protected ItemStack item(Minecraft mc) { return TORCH; }
+			@Override protected ItemStack item(Minecraft mc) { return Ic.TORCH; }
 			@Override protected int valueColor(Minecraft mc, String v) { return "0".equals(v) ? 0xFFFF6B5E : state().color; }
 		});
 
@@ -198,7 +199,7 @@ public final class Modules {
 		add(new Text("totems", "Totem counter", "Totems of Undying in your inventory", "heart", Category.PVP, false, 0.006f, 0.25f) {
 			@Override protected String text(Minecraft mc) { int n = count(mc, Items.TOTEM_OF_UNDYING); return n == 0 ? null : String.valueOf(n); }
 			@Override protected String sample() { return "3"; }
-			@Override protected ItemStack item(Minecraft mc) { return TOTEM; }
+			@Override protected ItemStack item(Minecraft mc) { return Ic.TOTEM; }
 		});
 		add(new Text("arrows", "Arrow counter", "Arrows in your inventory", "target", Category.PVP, false, 0.006f, 0.29f) {
 			@Override protected String text(Minecraft mc) {
@@ -206,14 +207,14 @@ public final class Modules {
 				return n == 0 ? null : String.valueOf(n);
 			}
 			@Override protected String sample() { return "64"; }
-			@Override protected ItemStack item(Minecraft mc) { return ARROW; }
+			@Override protected ItemStack item(Minecraft mc) { return Ic.ARROW; }
 		});
 		add(new Text("saturation", "Saturation", "Hidden food saturation", "drumstick", Category.UTILITY, false, 0.006f, 0.33f) {
 			@Override protected String text(Minecraft mc) {
 				return mc.player == null ? null : String.format("%.1f", mc.player.getFoodData().getSaturationLevel());
 			}
 			@Override protected String sample() { return "5.2"; }
-			@Override protected ItemStack item(Minecraft mc) { return CARROT; }
+			@Override protected ItemStack item(Minecraft mc) { return Ic.CARROT; }
 		});
 
 		// ---------- Features ----------

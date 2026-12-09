@@ -1,0 +1,21 @@
+# 26.2: screens live on mc.gui, the in-game HUD became its own class (Hud)
+(?<![.\w])(mc|client|minecraft|this\.minecraft|Minecraft\.getInstance\(\))\.screen\b(?!\() => $1.gui.screen()
+(?<![.\w])(mc|client|minecraft|this\.minecraft|Minecraft\.getInstance\(\))\.setScreen\( => $1.gui.setScreen(
+\.gui\.setOverlayMessage\( => .gui.hud.setOverlayMessage(
+import net\.minecraft\.client\.gui\.Gui; => import net.minecraft.client.gui.Hud;
+@Mixin\(Gui\.class\) => @Mixin(Hud.class)
+\bGui\.getMobEffectSprite => net.minecraft.client.gui.Hud.getMobEffectSprite
+Lnet/minecraft/client/gui/Gui; => Lnet/minecraft/client/gui/Hud;
+\.options\.hideGui\b => .gui.hud.isHidden()
+\.getMainRenderTarget\(\) => .gameRenderer.mainRenderTarget()
+\.getMainCamera\(\) => .mainCamera()
+Items\.RED_BED => Items.BED.red()
+# world drawing: vanilla's buffer source is gone, Lemon's adapter collects and submits
+import net\.minecraft\.client\.renderer\.MultiBufferSource; => import net.lemonclient.mod.compat.MultiBufferSource;
+net\.minecraft\.client\.renderer\.MultiBufferSource => net.lemonclient.mod.compat.MultiBufferSource
+level\.LevelRenderEvents\.AFTER_SOLID_FEATURES => level.LevelRenderEvents.COLLECT_SUBMITS
+\bctx\.bufferSource\(\) => net.lemonclient.mod.compat.MultiBufferSource.of(ctx.submitNodeCollector())
+(\w+)\.drawInBatch\(([^;]*), consumers, ([^;]*)\); => ((net.lemonclient.mod.compat.MultiBufferSource.BufferSource) consumers).text($1, $2, $3);
+"renderHitOutline" => "submitHitOutline"
+LevelRenderer;renderLevel\b => LevelRenderer;render
+(CommandEncoder;writeToTexture\(Lcom/mojang/blaze3d/textures/GpuTexture;Lcom/mojang/blaze3d/platform/NativeImage;)IIIIIIII\)V => $1IIII)V

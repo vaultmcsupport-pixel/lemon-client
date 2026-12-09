@@ -1,0 +1,40 @@
+# 26.4: classes Mojang moved again (generated)
+(?<![/\w])com\.mojang\.renderpearl\.api\.pipeline\.RenderPipeline\b => com.mojang.blaze3d.pipeline.RenderPipeline
+Lcom/mojang/renderpearl/api/pipeline/RenderPipeline; => Lcom/mojang/blaze3d/pipeline/RenderPipeline;
+(?<![/\w])com\.mojang\.renderpearl\.api\.vertex\.VertexFormat\b => com.mojang.blaze3d.vertex.VertexFormat
+Lcom/mojang/renderpearl/api/vertex/VertexFormat; => Lcom/mojang/blaze3d/vertex/VertexFormat;
+(?<![/\w])net\.minecraft\.client\.renderer\.RenderPipelines\b => net.minecraft.client.renderer.pipeline.RenderPipelines
+Lnet/minecraft/client/renderer/RenderPipelines; => Lnet/minecraft/client/renderer/pipeline/RenderPipelines;
+# gone: net/minecraft/client/renderer/texture/DynamicTexture.class
+# textures: DynamicTexture is gone, see compat/Tex
+import net\.minecraft\.client\.renderer\.texture\.DynamicTexture; => 
+(?:\w+(?:\.getInstance\(\))?)\.getTextureManager\(\)\.register\((\w+), new DynamicTexture\(([^,]+), (\w+)\)\); => net.lemonclient.mod.compat.Tex.register($1, $2, $3);
+\.getTexture\((\w+)\)\.getTexture\(\) => .getTexture($1).textureView().texture()
+# Mth.clamp is gone; Java's Math.clamp takes the same arguments
+\bMth\.clamp\( => Math.clamp(
+# GUI pipelines became GuiPipeline
+(?:net\.minecraft\.client\.renderer\.pipeline\.)?RenderPipelines\.GUI_TEXTURED\b => net.minecraft.client.gui.GuiPipeline.TEXTURED
+# camera fluid
+\.getFluidInCamera\(\) => .getFogType()
+# dye colours
+(\w+)\.getTextureDiffuseColor\(\) => net.lemonclient.mod.compat.Dye.rgb($1)
+# sounds: holder or not, both work
+SimpleSoundInstance\.forUI\(([^,()]+(?:\([^()]*\))?), => SimpleSoundInstance.forUI(net.lemonclient.mod.compat.Snd.h($1),
+fx\.sound\(([^,()]+(?:\([^()]*\))?), => fx.sound(net.lemonclient.mod.compat.Snd.ev($1),
+# texture upload
+RenderSystem\.getDevice\(\)\.createCommandEncoder\(\)\.writeToTexture\((\w+), (\w+)\); => $2.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), $1);
+# screens and HUD elements: the mouse and partial tick come from the extractor now
+public void (extractRenderState|extractBackground)\(GuiGraphicsExtractor (\w+), int (\w+), int (\w+), float (\w+)\) \{ => public void $1(GuiGraphicsExtractor $2) { int $3 = $2.mouseX(), $4 = $2.mouseY(); float $5 = $2.partialTicks();
+super\.(extractRenderState|extractBackground)\((\w+), \w+, \w+, \w+\) => super.$1($2)
+HudElementRegistry\.addLast\(id\("hud"\), Modules::render\) => HudElementRegistry.addLast(id("hud"), c -> Modules.render(c, c.deltaTracker()))
+\(ctx, tick\) -> net\.lemonclient\.mod\.module\.Visuals\.LowFire => ctx -> net.lemonclient.mod.module.Visuals.LowFire
+# render setups: OIT-aware builder, ours is not
+RenderSetup\.builder\(GLOW_PIPELINE\) => RenderSetup.nonOitBuilder(GLOW_PIPELINE)
+
+# hook signatures
+"renderDarkDisc" => "renderSkyOccluder"
+ClientLevel world, CallbackInfoReturnable<FogData> cir\) => ClientLevel world, boolean lemonFlag, CallbackInfoReturnable<FogData> cir)
+GpuBufferSlice fog, org\.joml\.Vector4f fogColor, boolean a, boolean b, CallbackInfo ci\) => GpuBufferSlice fog, boolean a, CallbackInfo ci)
+\(GuiGraphicsExtractor ctx, int mouseX, int mouseY, boolean hovered, float delta, CallbackInfo ci\) \{ => (GuiGraphicsExtractor ctx, boolean hovered, CallbackInfo ci) { int mouseX = ctx.mouseX(), mouseY = ctx.mouseY();
+# HUD crosshair and effects lost the DeltaTracker
+(lemon\$crosshair|lemonclient\$potionTimer)\(GuiGraphicsExtractor ctx, DeltaTracker tick, CallbackInfo ci\) => $1(GuiGraphicsExtractor ctx, CallbackInfo ci)

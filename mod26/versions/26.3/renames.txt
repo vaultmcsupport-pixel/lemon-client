@@ -1,0 +1,46 @@
+# 26.3: Mojang moved the render API from com.mojang.blaze3d to com.mojang.renderpearl (generated)
+(?<![/\w])com\.mojang\.blaze3d\.PrimitiveTopology\b => com.mojang.renderpearl.api.pipeline.PrimitiveTopology
+Lcom/mojang/blaze3d/PrimitiveTopology; => Lcom/mojang/renderpearl/api/pipeline/PrimitiveTopology;
+(?<![/\w])com\.mojang\.blaze3d\.buffers\.GpuBuffer\b => com.mojang.renderpearl.api.buffers.GpuBuffer
+Lcom/mojang/blaze3d/buffers/GpuBuffer; => Lcom/mojang/renderpearl/api/buffers/GpuBuffer;
+(?<![/\w])com\.mojang\.blaze3d\.buffers\.GpuBufferSlice\b => com.mojang.renderpearl.api.buffers.GpuBufferSlice
+Lcom/mojang/blaze3d/buffers/GpuBufferSlice; => Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;
+(?<![/\w])com\.mojang\.blaze3d\.pipeline\.ColorTargetState\b => com.mojang.renderpearl.api.pipeline.ColorTargetState
+Lcom/mojang/blaze3d/pipeline/ColorTargetState; => Lcom/mojang/renderpearl/api/pipeline/ColorTargetState;
+(?<![/\w])com\.mojang\.blaze3d\.pipeline\.BlendFunction\b => com.mojang.renderpearl.api.pipeline.BlendFunction
+Lcom/mojang/blaze3d/pipeline/BlendFunction; => Lcom/mojang/renderpearl/api/pipeline/BlendFunction;
+(?<![/\w])com\.mojang\.blaze3d\.platform\.CompareOp\b => com.mojang.renderpearl.api.pipeline.CompareOp
+Lcom/mojang/blaze3d/platform/CompareOp; => Lcom/mojang/renderpearl/api/pipeline/CompareOp;
+(?<![/\w])com\.mojang\.blaze3d\.pipeline\.RenderPipeline\b => com.mojang.renderpearl.api.pipeline.RenderPipeline
+Lcom/mojang/blaze3d/pipeline/RenderPipeline; => Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;
+(?<![/\w])com\.mojang\.blaze3d\.pipeline\.DepthStencilState\b => com.mojang.renderpearl.api.pipeline.DepthStencilState
+Lcom/mojang/blaze3d/pipeline/DepthStencilState; => Lcom/mojang/renderpearl/api/pipeline/DepthStencilState;
+(?<![/\w])com\.mojang\.blaze3d\.shaders\.UniformType\b => com.mojang.renderpearl.api.pipeline.UniformType
+Lcom/mojang/blaze3d/shaders/UniformType; => Lcom/mojang/renderpearl/api/pipeline/UniformType;
+(?<![/\w])com\.mojang\.blaze3d\.systems\.CommandEncoder\b => com.mojang.renderpearl.api.commands.CommandEncoder
+Lcom/mojang/blaze3d/systems/CommandEncoder; => Lcom/mojang/renderpearl/api/commands/CommandEncoder;
+(?<![/\w])com\.mojang\.blaze3d\.textures\.GpuTexture\b => com.mojang.renderpearl.api.textures.GpuTexture
+Lcom/mojang/blaze3d/textures/GpuTexture; => Lcom/mojang/renderpearl/api/textures/GpuTexture;
+(?<![/\w])com\.mojang\.blaze3d\.vertex\.VertexFormat\b => com.mojang.renderpearl.api.vertex.VertexFormat
+Lcom/mojang/blaze3d/vertex/VertexFormat; => Lcom/mojang/renderpearl/api/vertex/VertexFormat;
+# 26.3: input moved from GLFW to SDL; Minecraft's own key constants replace GLFW's
+import org\.lwjgl\.glfw\.GLFW; => 
+GLFW\.GLFW_KEY_RIGHT_SHIFT => com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT
+GLFW\.GLFW_KEY_LEFT_ALT => com.mojang.blaze3d.platform.InputConstants.KEY_LALT
+GLFW\.GLFW_KEY_ENTER => com.mojang.blaze3d.platform.InputConstants.KEY_RETURN
+GLFW\.GLFW_KEY_(\w+) => com.mojang.blaze3d.platform.InputConstants.KEY_$1
+GLFW\.GLFW_PRESS => com.mojang.blaze3d.platform.InputConstants.PRESS
+GLFW\.GLFW_MOD_CONTROL => com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL
+Type\.KEYSYM => Type.KEYBOARD
+InputConstants\.isKeyDown\([^,]*getWindow\(\), => InputConstants.isKeyDown(
+# PoseStack only multiplies by matrices now
+\.mulPose\((.+)\);$ => .mulPose(new org.joml.Matrix4f().rotation($1));
+new OptionsScreen\(this, mc\.options, false\) => new OptionsScreen(this, mc.options)
+# trims name their palette directly
+var assets = trim\.material\(\)\.value\(\)\.assets\(\); => 
+String suffix = \(key == null \? assets\.base\(\) : assets\.assetId\(key\)\)\.suffix\(\); => String suffix = trim.material().value().paletteId().getPath().replace("trim/", "");
+# packs no longer expose pack.png directly; the menu shows the default icon
+pack\.getRootResource\("pack\.png"\) => (net.minecraft.server.packs.resources.IoSupplier<InputStream>) null
+\.withBindGroupLayout\(BindGroupLayouts\.MATRICES_PROJECTION\) => .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS).withBindGroupLayout(BindGroupLayouts.PROJECTION)
+# GameRenderer.renderLevel lost its DeltaTracker
+lemon\$motionBlur\(DeltaTracker tickCounter, CallbackInfo ci\) => lemon\$motionBlur(CallbackInfo ci)

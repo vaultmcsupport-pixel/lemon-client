@@ -1,0 +1,52 @@
+# 1.21.11 -> 26.x renames, applied to every line of the shared source (Java regex => replacement)
+# GUI: drawing moved to a render-state "extractor"
+\bGuiGraphics\b => GuiGraphicsExtractor
+(?<![\s(]g)\.drawString\( => .text(
+\.drawCenteredString\( => .centeredText(
+\.drawStringWithBackdrop\( => .textWithBackdrop(
+\.drawWordWrap\( => .textWithWordWrap(
+\.hLine\( => .horizontalLine(
+\.vLine\( => .verticalLine(
+\.renderItem\( => .item(
+\.renderFakeItem\( => .fakeItem(
+\.renderItemDecorations\( => .itemDecorations(
+\.renderOutline\( => .outline(
+\.renderTooltip\( => .tooltip(
+# Screen / widget overrides and super calls
+(?<!static )\bvoid render\(GuiGraphicsExtractor => void extractRenderState(GuiGraphicsExtractor
+\bsuper\.render\( => super.extractRenderState(
+\bvoid renderBackground\(GuiGraphicsExtractor => void extractBackground(GuiGraphicsExtractor
+\bsuper\.renderBackground\( => super.extractBackground(
+\brenderBlurredBackground\( => extractBlurredBackground(
+\brenderMenuBackground\( => extractMenuBackground(
+\brenderTransparentBackground\( => extractTransparentBackground(
+\brenderPanorama\( => extractPanorama(
+\bvoid renderWidget\(GuiGraphicsExtractor => void extractWidgetRenderState(GuiGraphicsExtractor
+\bvoid renderContents\(GuiGraphicsExtractor => void extractContents(GuiGraphicsExtractor
+\brenderDefaultLabel\( => extractDefaultLabel(
+\brenderDefaultSprite\( => extractDefaultSprite(
+\brenderScrollingStringOverContents\( => extractScrollingStringOverContents(
+\bvoid renderImage\( => void extractImage(
+\bvoid renderText\( => void extractText(
+
+# Fabric API moves
+net\.fabricmc\.fabric\.api\.client\.keybinding\.v1\.KeyBindingHelper => net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+KeyBindingHelper\.registerKeyBinding\( => KeyMappingHelper.registerKeyMapping(
+rendering\.v1\.TooltipComponentCallback => rendering.v1.ClientTooltipComponentCallback
+rendering\.v1\.world\.WorldRenderEvents\.AFTER_ENTITIES => rendering.v1.level.LevelRenderEvents.AFTER_SOLID_FEATURES
+\bctx\.matrices\(\) => ctx.poseStack()
+\bctx\.consumers\(\) => ctx.bufferSource()
+Screens\.getButtons\( => Screens.getWidgets(
+# Minecraft moves
+\.nonEmptyStream\(\) => .nonEmptyItemCopyStream()
+\.getDayTime\(\) => .getOverworldClockTime()
+\.withBlend\(([^)]*)\) => .withColorTargetState(new com.mojang.blaze3d.pipeline.ColorTargetState($1))
+net\.minecraft\.client\.renderer\.state\.CameraRenderState => net.minecraft.client.renderer.state.level.CameraRenderState
+net/minecraft/client/renderer/state/CameraRenderState; => net/minecraft/client/renderer/state/level/CameraRenderState;
+new OptionsScreen\(this, mc\.options\) => new OptionsScreen(this, mc.options, false)
+\.withDepthWrite\(false\) => .withDepthStencilState(new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.LESS_THAN_OR_EQUAL, false))
+# mixin targets: the HUD and widgets draw through extract* methods now
+(method\s*=\s*\{?\s*")render(Armor|Crosshair|Effects|Vignette|Content)\b => $1extract$2
+(method\s*=\s*\{?\s*")render(["(]) => $1extractRenderState$2
+# GameRenderer: LevelRenderer.renderLevel takes different arguments on 26.x, match it by name
+(LevelRenderer;renderLevel)\(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;[^"]*\)V => $1

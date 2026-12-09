@@ -12,17 +12,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(net.minecraft.client.renderer.SkyRenderer.class)
 public class SkyRenderingMixin {
 	@Inject(method = "renderSkyDisc", at = @At("HEAD"), cancellable = true)
-	private void lemon$sky(int skyColor, CallbackInfo ci) {
+	private void lemon$sky(CallbackInfo ci) {
 		if (!SkyRenderer.active()) return;
 		SkyRenderer.drawWorld();
 		ci.cancel();
 	}
 
 	@Inject(method = "renderSunriseAndSunset", at = @At("HEAD"), cancellable = true)
-	private void lemon$noGlow(PoseStack matrices, float sunAngle, int color, CallbackInfo ci) { if (SkyRenderer.active()) ci.cancel(); }
+	private void lemon$noGlow(CallbackInfo ci) { if (SkyRenderer.active()) ci.cancel(); }
 
 	@Inject(method = "renderSunMoonAndStars", at = @At("HEAD"), cancellable = true)
-	private void lemon$noSunMoon(PoseStack matrices, float sunAngle, float moonAngle, float starAngle, MoonPhase phase, float rain, float stars, CallbackInfo ci) { if (SkyRenderer.active()) ci.cancel(); }
+	private void lemon$noSunMoon(CallbackInfo ci) { if (SkyRenderer.active()) ci.cancel(); }
 
 	@Inject(method = "renderDarkDisc", at = @At("HEAD"), cancellable = true)
 	private void lemon$noDark(CallbackInfo ci) { if (SkyRenderer.active()) ci.cancel(); }

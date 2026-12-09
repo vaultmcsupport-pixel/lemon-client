@@ -18,7 +18,8 @@ import net.minecraft.world.item.Items;
 public final class Props {
 	private Props() {}
 
-	private static final ItemStack STACK = model("bill_stack"), FAN = model("bill_fan"), CAR = model("car"), GUN = model("money_gun"), THRONE = model("throne");
+	// built on first use: on 26.x items can't be created while the game is still starting
+	private static final class P { static final ItemStack STACK = model("bill_stack"), FAN = model("bill_fan"), CAR = model("car"), GUN = model("money_gun"), THRONE = model("throne"); }
 	private static final ItemStackRenderState CAR_STATE = new ItemStackRenderState();
 	/** Car size in blocks per model block, and how far behind you it stands. */
 	private static final float CAR_SCALE = 1.5f, CAR_BEHIND = 1.15f;
@@ -37,11 +38,11 @@ public final class Props {
 	/** Puts the fan in the right hand, after vanilla filled in what you are really holding. */
 	public static void hand(LivingEntity entity, AvatarRenderState state) {
 		if (prop() == Emote.Prop.STACK && Emotes.weight() >= 0.3f) {
-			Minecraft.getInstance().getItemModelResolver().updateForLiving(state.leftHandItemState, STACK, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, entity);
-			state.leftHandItemStack = STACK;
+			Minecraft.getInstance().getItemModelResolver().updateForLiving(state.leftHandItemState, P.STACK, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, entity);
+			state.leftHandItemStack = P.STACK;
 			return;
 		}
-		ItemStack held = prop() == Emote.Prop.FAN ? FAN : prop() == Emote.Prop.GUN ? GUN : null;
+		ItemStack held = prop() == Emote.Prop.FAN ? P.FAN : prop() == Emote.Prop.GUN ? P.GUN : null;
 		if (held == null || Emotes.weight() < 0.3f) return;
 		Minecraft.getInstance().getItemModelResolver().updateForLiving(state.rightHandItemState, held, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, entity);
 		state.rightHandItemStack = held;
@@ -51,7 +52,7 @@ public final class Props {
 	public static void world(AvatarRenderState state, PoseStack m, SubmitNodeCollector queue) {
 		Emote.Prop pr = prop();
 		if (pr != Emote.Prop.CAR && pr != Emote.Prop.THRONE) return;
-		ItemStack stack = pr == Emote.Prop.CAR ? CAR : THRONE;
+		ItemStack stack = pr == Emote.Prop.CAR ? P.CAR : P.THRONE;
 		float base = pr == Emote.Prop.CAR ? CAR_SCALE : 1.15f, behind = pr == Emote.Prop.CAR ? CAR_BEHIND : 0.08f;
 		float w = Emotes.weight();
 		if (w <= 0.001f) return;
