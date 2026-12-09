@@ -923,3 +923,5 @@ html[data-scheme="light"] .rail .nav.active, html[data-scheme="light"] .rail .na
 .server .world-go { display: none; }
 .panel-head h3 { white-space: nowrap; flex: none; }
 .panel-head .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.stage-player { padding-right: 22%; }
+@media (max-width: 1100px) { .stage-player { padding-right: 12%; } }
