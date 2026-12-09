@@ -118,7 +118,12 @@ final class LyricsHud extends HudModule {
 			int[] syl = new int[words.length];
 			int total = 0;
 			for (int j = 0; j < words.length; j++) { syl[j] = syllables(words[j]); total += syl[j]; }
-			long sung = Math.min((long) ((next - start) * 0.92), Math.max(700, total * 260L + 250));
+			// singers hold the end of a line, so the last word gets extra time
+			syl[words.length - 1] += 2; total += 2;
+			// The line is sung across most of the time until the next line starts. Only when that gap is
+			// far longer than anyone sings the line (an instrumental after it) is it cut short.
+			long gap = next - start, slowest = total * 650L + 1500;
+			long sung = gap <= slowest ? (long) (gap * 0.9) : slowest;
 			long acc = 0;
 			for (int j = 0; j < words.length; j++) { st[j] = start + sung * acc / Math.max(1, total); acc += syl[j]; }
 			st[words.length] = start + sung;
