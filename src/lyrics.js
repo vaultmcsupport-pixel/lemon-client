@@ -61,6 +61,83 @@ function parseYrc(yrc) {
 }
 
 const norm = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
+// "(Explicit)", "- Remastered 2011" and the like, so names compare equal across services
+const bare = t => norm(String(t || '').replace(/\s*[([].*?[)\]]\s*/g, ' ').replace(/\s+-\s+.*$/, ''));
+// Credit lines ("Composed by: ...", "作词 : ...") and a "Title - Artist" header are not lyrics.
+const credit = (text, c) => /\bby\s*[:：]/i.test(text) || /^[^:：]{1,40}[:：]\s*$/.test(text)
+  || /[:：]/.test(text) && /\b(compos\w*|writ\w*|lyric\w*|produc\w*|arrang\w*|mix\w*|master\w*|engineer\w*|record\w*|vocals?|music|guitars?|bass|drums|keys|programming)\b|作词|作曲|编曲|制作|混音|录音|和声|吉他|贝斯|鼓/i.test(text)
+  || (c && norm(text).includes(bare(c.title)) && norm(text).includes(norm(c.artist)) && / - /.test(text));
+
+// Kugou "krc": base64, 4-byte header, XOR with a fixed key, then zlib. Lines are
+// [lineStart,lineDur]<offset,dur,0>word... with word times relative to the line.
+const KRC_KEY = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105];
+function parseKrc(content, c) {
+  const buf = Buffer.from(content, 'base64').subarray(4);
+  for (let i = 0; i < buf.length; i++) buf[i] ^= KRC_KEY[i % 16];
+  const out = [];
+  for (const raw of require('zlib').inflateSync(buf).toString('utf8').split(/\r?\n/)) {
+    const m = raw.match(/^\[(\d+),(\d+)\](.*)$/);
+    if (!m) continue;
+    const base = Number(m[1]);
+    const toks = [...m[3].matchAll(/<(\d+),(\d+),\d+>([^<]*)/g)];
+    let text = '', end = 0, prevSpace = true;
+    const starts = [];
+    for (const t of toks) {
+      const st = base + Number(t[1]); end = st + Number(t[2]);
+      for (const ch of t[3]) {
+        const space = /\s/.test(ch);
+        if (!space && prevSpace) starts.push(st);
+        prevSpace = space; text += ch;
+      }
+    }
+    text = text.replace(/\s+/g, ' ').trim();
+    const n = text ? text.split(' ').length : 0;
+    if (!n || starts.length !== n || credit(text, c)) continue;
+    out.push([base, text, [...starts, end]]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+// Tell-tales: every line the same distance apart, or every time typed to a round tenth of a second
+// (real syncs land on hundredths like 8.53).
+const uniform = lines => {
+  if (!lines || lines.length < 6) return false;
+  const gaps = lines.slice(1).map((x, i) => x[0] - lines[i][0]).sort((a, b) => a - b);
+  const med = gaps[gaps.length >> 1];
+  if (gaps.filter(g => Math.abs(g - med) <= 150).length >= gaps.length * 0.6) return true;
+  return lines.filter(x => x[0] % 100 === 0).length >= lines.length * 0.85;
+};
+
+// Most LRCLIB lines must start within a second of a word-timed line, or it is another edit of the song.
+const agrees = (lines, lrcLines) => {
+  if (!lrcLines || !lrcLines.length) return true;
+  const starts = lines.map(x => x[0]);
+  return lrcLines.filter(x => starts.some(t => Math.abs(t - x[0]) < 1200)).length >= lrcLines.length * 0.7;
+};
+
+// Word-timed lyrics from Kugou's public lyric service (unofficial). Same checks as NetEase.
+async function kugou(c, durMs, ua, lrcLines) {
+  const H = { 'User-Agent': ua };
+  const get = async u => { const r = await fetch(u, { headers: H, signal: AbortSignal.timeout(6000) }); return r.ok ? r.json() : null; };
+  const s = await get(`http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(`${c.title} ${c.artist}`.trim())}&page=1&pagesize=10`);
+  const want = bare(c.title), artist = norm(c.artist);
+  for (const so of (s && s.data && s.data.info) || []) {
+    if (bare(so.songname) !== want) continue;
+    const singer = norm(so.singername);
+    if (artist && !(singer.includes(artist) || artist.includes(singer))) continue;
+    const d = (so.duration || 0) * 1000;
+    if (durMs > 0 && Math.abs(d - durMs) > 4000) continue;
+    const cands = await get(`https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&keyword=&duration=${d}&hash=${so.hash}`);
+    for (const cand of ((cands && cands.candidates) || []).slice(0, 2)) {
+      const dl = await get(`https://lyrics.kugou.com/download?ver=1&client=pc&id=${cand.id}&accesskey=${cand.accesskey}&fmt=krc&charset=utf8`);
+      if (!dl || !dl.content) continue;
+      let lines;
+      try { lines = parseKrc(dl.content, c); } catch { continue; }
+      if (lines.length >= 4 && agrees(lines, lrcLines)) return lines;
+    }
+  }
+  return null;
+}
 
 // Word-timed lyrics from NetEase Cloud Music's public web API (unofficial, so every failure falls back quietly).
 // A match must agree on title, artist and length; when LRCLIB also has the song, the lines must agree too,
@@ -73,20 +150,15 @@ async function netease(c, durMs, ua, lrcLines) {
   const songs = ((await r.json()).result || {}).songs || [];
   const want = norm(c.title), artist = norm(c.artist);
   for (const s of songs) {
-    if (norm(s.name) !== want) continue;
+    if (bare(s.name) !== bare(c.title)) continue;
     if (artist && !(s.artists || []).some(a => norm(a.name) && (artist.includes(norm(a.name)) || norm(a.name).includes(artist)))) continue;
     if (durMs > 0 && Math.abs((s.duration || 0) - durMs) > 4000) continue;
     const l = await fetch(`https://music.163.com/api/song/lyric/v1?id=${s.id}&lv=1&yv=1&tv=-1`, { headers: H, signal: AbortSignal.timeout(6000) });
     if (!l.ok) continue;
-    const lines = parseYrc(((await l.json()).yrc || {}).lyric);
+    const lines = parseYrc(((await l.json()).yrc || {}).lyric).filter(x => !credit(x[1], c));
     if (lines.length < 4) continue;
-    // Sources split and spell lines differently ("Comin'" vs "Coming"), so agree on timing instead:
-    // most LRCLIB lines must start within a second of a NetEase line.
-    if (lrcLines && lrcLines.length) {
-      const starts = lines.map(x => x[0]);
-      const near = lrcLines.filter(x => starts.some(t => Math.abs(t - x[0]) < 1200)).length;
-      if (near < lrcLines.length * 0.7) continue;
-    }
+    // Sources split and spell lines differently ("Comin'" vs "Coming"), so they agree on timing instead.
+    if (!agrees(lines, lrcLines)) continue;
     return lines;
   }
   return null;
@@ -175,12 +247,18 @@ class NowPlaying {
         hit = list.find(x => x.syncedLyrics && (!secs || Math.abs(x.duration - secs) < 4)) || list.find(x => x.syncedLyrics);
       }
       lines = hit && hit.syncedLyrics ? parseLrc(hit.syncedLyrics) : [];
-      // LRCLIB only times lines; prefer real per-word timing when NetEase has this exact song.
-      if (!lines.some(x => x[2])) {
-        try {
-          const timed = c.artist ? await netease(c, s.dur, this.ua, lines) : null;
-          if (timed) { lines = timed; this.log('[lyrics] word timing from NetEase\n'); }
-        } catch (e) { this.log(`[lyrics] NetEase skipped: ${e.message}\n`); }
+      // LRCLIB only times lines. Real per-word timing comes from NetEase or Kugou, and is trusted
+      // only when a second source backs it: LRCLIB's line times, or the other word source.
+      if (c.artist && !lines.some(x => x[2])) {
+        const quiet = p => p.catch(e => { this.log(`[lyrics] ${e.message}\n`); return null; });
+        const [ne, kg] = await Promise.all([quiet(netease(c, s.dur, this.ua, null)), quiet(kugou(c, s.dur, this.ua, null))]);
+        const ref = lines.length && !uniform(lines) ? lines : null;
+        let pick = null, why = '';
+        if (ne && ref && agrees(ne, ref)) { pick = ne; why = 'NetEase'; }
+        else if (kg && ref && agrees(kg, ref)) { pick = kg; why = 'Kugou'; }
+        else if (ne && kg && agrees(ne, kg)) { pick = ne; why = 'NetEase, backed by Kugou'; }
+        else if (!ref && (ne || kg)) { pick = ne || kg; why = (ne ? 'NetEase' : 'Kugou') + (lines.length ? ', LRCLIB timing looked fake' : ', LRCLIB had none'); }
+        if (pick) { lines = pick; this.log(`[lyrics] word timing from ${why}\n`); }
       }
       this.log(`[lyrics] ${c.artist} - ${c.title}: ${lines.length ? lines.length + ' lines' : 'no synced lyrics'}\n`);
     } catch (e) {
@@ -192,4 +270,4 @@ class NowPlaying {
   }
 }
 
-module.exports = { NowPlaying, parseLrc, parseYrc, netease, clean, FILE, COVER };
+module.exports = { NowPlaying, parseLrc, parseYrc, parseKrc, netease, kugou, clean, FILE, COVER };

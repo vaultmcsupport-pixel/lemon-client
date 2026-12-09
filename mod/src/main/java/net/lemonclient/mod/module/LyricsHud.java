@@ -46,7 +46,9 @@ final class LyricsHud extends HudModule {
 	@Override protected boolean defaultBackground() { return false; }
 
 	public static final Setting STYLE = new Setting("style", "layout-grid", "Style", 0, 1, 1, 0, "");
-	@Override public java.util.List<Setting> settings() { return java.util.List.of(STYLE); }
+	/** Off: a line with no real word timing lights up whole, instead of guessing where each word falls. */
+	public static final Setting GUESS = Module.toggle("guess", "Guess word timing on unsynced songs", false);
+	@Override public java.util.List<Setting> settings() { return java.util.List.of(STYLE, GUESS); }
 	@Override public String display(Setting st, float v) { return st == STYLE ? (v < 0.5f ? "Island" : "Scrolling") : null; }
 	private boolean island() { return value(STYLE) < 0.5f; }
 
@@ -110,8 +112,10 @@ final class LyricsHud extends HudModule {
 		float[] out = new float[words.length];
 		long start = times[i], next = i + 1 < times.length ? times[i + 1] : start + 6000;
 		long[] ws = i < wordTimes.length ? wordTimes[i] : null;
+		boolean timed = ws != null && ws.length >= words.length;
+		if (!timed && !on(GUESS)) return null; // whole line lit: honest, never visibly wrong
 		long[] st = new long[words.length + 1];
-		if (ws != null && ws.length >= words.length) {
+		if (timed) {
 			for (int j = 0; j < words.length; j++) st[j] = ws[j];
 			st[words.length] = ws.length > words.length ? ws[words.length] : Math.min(next, st[words.length - 1] + 700);
 		} else {
