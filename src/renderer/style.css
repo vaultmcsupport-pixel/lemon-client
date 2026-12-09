@@ -925,3 +925,7 @@ html[data-scheme="light"] .rail .nav.active, html[data-scheme="light"] .rail .na
 .panel-head .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .stage-player { padding-right: 22%; }
 @media (max-width: 1100px) { .stage-player { padding-right: 12%; } }
+.stage-player { align-items: center; padding: 24px 0 0 14%; }
+@media (max-width: 1100px) { .stage-player { padding-left: 8%; } }
+.stage-player, .stage-player { align-items: center; padding: 24px 0 0 0; }
+@media (max-width: 1100px) { .stage-player { padding-left: 0; } }
