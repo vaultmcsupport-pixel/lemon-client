@@ -33,6 +33,65 @@ function parseLrc(lrc) {
   return out.sort((a, b) => a[0] - b[0]);
 }
 
+// NetEase "yrc": [lineStart,lineDur](wordStart,wordDur,0)word... with real sung times for every word.
+// Returns the same shape as parseLrc with words timed, plus the end of the last word.
+function parseYrc(yrc) {
+  const out = [];
+  for (const raw of String(yrc || '').split(/\r?\n/)) {
+    const m = raw.match(/^\[(\d+),(\d+)\](.*)$/);
+    if (!m) continue;
+    const toks = [...m[3].matchAll(/\((\d+),(\d+),\d+\)([^(]*)/g)];
+    if (!toks.length) continue;
+    let text = '', end = 0, prevSpace = true;
+    const starts = [];
+    for (const t of toks) {
+      const st = Number(t[1]); end = st + Number(t[2]);
+      for (const ch of t[3]) {
+        const space = /\s/.test(ch);
+        if (!space && prevSpace) starts.push(st);
+        prevSpace = space; text += ch;
+      }
+    }
+    text = text.replace(/\s+/g, ' ').trim();
+    const n = text ? text.split(' ').length : 0;
+    if (!n || starts.length !== n) continue;
+    out.push([Number(m[1]), text, [...starts, end]]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+const norm = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
+
+// Word-timed lyrics from NetEase Cloud Music's public web API (unofficial, so every failure falls back quietly).
+// A match must agree on title, artist and length; when LRCLIB also has the song, the lines must agree too,
+// so a wrong song or a different edit never replaces good line timing with bad word timing.
+async function netease(c, durMs, ua, lrcLines) {
+  const H = { 'User-Agent': ua, Referer: 'https://music.163.com/' };
+  const q = new URLSearchParams({ s: `${c.title} ${c.artist}`.trim(), type: '1', limit: '8' });
+  const r = await fetch(`https://music.163.com/api/search/get?${q}`, { headers: H, signal: AbortSignal.timeout(6000) });
+  if (!r.ok) return null;
+  const songs = ((await r.json()).result || {}).songs || [];
+  const want = norm(c.title), artist = norm(c.artist);
+  for (const s of songs) {
+    if (norm(s.name) !== want) continue;
+    if (artist && !(s.artists || []).some(a => norm(a.name) && (artist.includes(norm(a.name)) || norm(a.name).includes(artist)))) continue;
+    if (durMs > 0 && Math.abs((s.duration || 0) - durMs) > 4000) continue;
+    const l = await fetch(`https://music.163.com/api/song/lyric/v1?id=${s.id}&lv=1&yv=1&tv=-1`, { headers: H, signal: AbortSignal.timeout(6000) });
+    if (!l.ok) continue;
+    const lines = parseYrc(((await l.json()).yrc || {}).lyric);
+    if (lines.length < 4) continue;
+    // Sources split and spell lines differently ("Comin'" vs "Coming"), so agree on timing instead:
+    // most LRCLIB lines must start within a second of a NetEase line.
+    if (lrcLines && lrcLines.length) {
+      const starts = lines.map(x => x[0]);
+      const near = lrcLines.filter(x => starts.some(t => Math.abs(t - x[0]) < 1200)).length;
+      if (near < lrcLines.length * 0.7) continue;
+    }
+    return lines;
+  }
+  return null;
+}
+
 // Video titles carry noise like "(Official Video)"; channels end in " - Topic".
 function clean(title, artist) {
   let t = String(title || '').replace(/[([](?:[^)\]]*?)(official|video|lyrics?|audio|visuali[sz]er|hd|4k|mv|remaster(?:ed)?)[^)\]]*[)\]]/gi, '').replace(/\s+/g, ' ').trim();
@@ -116,6 +175,13 @@ class NowPlaying {
         hit = list.find(x => x.syncedLyrics && (!secs || Math.abs(x.duration - secs) < 4)) || list.find(x => x.syncedLyrics);
       }
       lines = hit && hit.syncedLyrics ? parseLrc(hit.syncedLyrics) : [];
+      // LRCLIB only times lines; prefer real per-word timing when NetEase has this exact song.
+      if (!lines.some(x => x[2])) {
+        try {
+          const timed = c.artist ? await netease(c, s.dur, this.ua, lines) : null;
+          if (timed) { lines = timed; this.log('[lyrics] word timing from NetEase\n'); }
+        } catch (e) { this.log(`[lyrics] NetEase skipped: ${e.message}\n`); }
+      }
       this.log(`[lyrics] ${c.artist} - ${c.title}: ${lines.length ? lines.length + ' lines' : 'no synced lyrics'}\n`);
     } catch (e) {
       this.log(`[lyrics] lookup failed: ${e.message}\n`);
@@ -126,4 +192,4 @@ class NowPlaying {
   }
 }
 
-module.exports = { NowPlaying, parseLrc, clean, FILE, COVER };
+module.exports = { NowPlaying, parseLrc, parseYrc, netease, clean, FILE, COVER };
