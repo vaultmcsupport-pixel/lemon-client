@@ -29,6 +29,22 @@ public final class LemonTest {
 			if (++joined < 80) return;
 			t++;
 			try {
+				if (System.getProperty("lemon.backdrop") != null) { // clean scenery shots for the launcher, no HUD
+					if (t == 1 && mc.getSingleplayerServer() != null) { // clear the grass in front of the lens (throwaway test world)
+						var srv = mc.getSingleplayerServer(); var at = mc.player.blockPosition();
+						srv.execute(() -> { var lvl = srv.overworld();
+							for (int dx = -10; dx <= 10; dx++) for (int dz = -10; dz <= 10; dz++) for (int dy = -1; dy <= 3; dy++) {
+								var bp = at.offset(dx, dy, dz); var st = lvl.getBlockState(bp);
+								if (!st.isAir() && st.canBeReplaced() && st.getFluidState().isEmpty()) lvl.setBlock(bp, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+							} });
+					}
+					if (t == 5) { mc.options.hideGui = true; mc.player.setXRot(-8f); }
+					if (t >= 15 && t <= 75 && (t - 15) % 20 == 0) shot(mc, "bg" + ((t - 15) / 20));
+					if (t >= 16 && t <= 76 && (t - 16) % 20 == 0) mc.player.setYRot(mc.player.getYRot() + 90f);
+					if (t == 80) mc.options.hideGui = false;
+					if (t == 90) try { java.nio.file.Files.writeString(mc.gameDirectory.toPath().resolve("lyricsdemo.done"), "ok"); } catch (Exception e) {}
+					return;
+				}
 				if (t == 40) shot(mc, "p26-world");
 				if (t == 45) mc.setScreen(new net.lemonclient.mod.ui.LemonMenuScreen(null));
 				if (t == 65) shot(mc, "p26-menu");

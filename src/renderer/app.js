@@ -8,7 +8,7 @@ let versionData = { versions: [], latest: {} };
 let account = null;
 let busy = false;
 let running = false, runningId = null; // game started by Lemon, for the Stop button
-const PLAY_ICON = '<path d="M5 3.5v9l7-4.5z" />', STOP_ICON = '<rect x="4" y="4" width="8" height="8" rx="1.5" />';
+const PLAY_ICON = '<path d="M4.6 3.2c0-.8.9-1.3 1.6-.9l7 4.8c.6.4.6 1.3 0 1.8l-7 4.8c-.7.4-1.6 0-1.6-.9z" />', STOP_ICON = '<rect x="4" y="4" width="8" height="8" rx="1.5" />';
 let instances = [];
 let packInfo = null;
 let current = null;      // selected instance id
@@ -57,16 +57,9 @@ $('#fwd').onclick = () => { if (hist.i < hist.stack.length - 1) { hist.i++; show
 
 // Ctrl+K: search Modrinth from anywhere.
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#search').focus(); $('#search').select(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); show('browse'); $('#b-query').focus(); $('#b-query').select(); }
   if (e.key === 'Escape' && !$('#new-modal').hidden) closeNew();
 });
-$('#search').onkeydown = e => {
-  if (e.key !== 'Enter') return;
-  $('#b-query').value = $('#search').value.trim();
-  show('browse');
-  resetBrowse();
-  $('#search').blur();
-};
 
 // ---- account ----
 function renderAccount() {
@@ -75,20 +68,16 @@ function renderAccount() {
   const el = $('#account');
   const inst = instances.find(i => i.id === current);
   const sub = inst ? `${inst.loader === 'fabric' ? 'Fabric' : 'Vanilla'} ${inst.version}` : '';
+  const nm = $('#stage-name'); if (nm) nm.textContent = account ? account.name : 'Guest';
   if (account) {
     el.innerHTML = `
-      <div class="slot"><img alt="" /></div>
-      <div class="who"><div class="name"></div><div class="sub"></div></div>
-      <button class="icon-btn" aria-label="Accounts" title="Switch or add an account"><svg viewBox="0 0 16 16"><path d="M4.5 10l3.5-3.5 3.5 3.5" /></svg></button>`;
+      <button class="acct-chip" aria-label="Accounts" title="Switch or add an account"><img alt="" /><span class="name"></span><svg viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" /></svg></button>`;
     el.querySelector('img').src = `https://mc-heads.net/avatar/${encodeURIComponent(account.uuid)}/32`;
     el.querySelector('.name').textContent = account.name;
-    el.querySelector('.sub').textContent = sub;
-    el.querySelector('.icon-btn').onclick = e => { e.stopPropagation(); accountMenu(); };
+    el.title = sub;
+    el.querySelector('.acct-chip').onclick = e => { e.stopPropagation(); accountMenu(); };
   } else {
-    el.innerHTML = `
-      <div class="slot"></div>
-      <div class="who"><div class="name">Guest</div><div class="sub">Sign in to play</div></div>
-      <button class="btn sm">Sign in</button>`;
+    el.innerHTML = `<button class="btn sm">Sign in</button>`;
     el.querySelector('button').onclick = login;
   }
 }
@@ -192,6 +181,7 @@ function openInstance(id) {
 }
 function renderNavSub() {
   const box = $('#nav-sub');
+  if (!box) return;
   const open = !!ui.navInst;
   box.hidden = !open;
   $('#inst-toggle').setAttribute('aria-expanded', String(open));
@@ -208,7 +198,6 @@ function renderNavSub() {
     box.appendChild(b);
   }
 }
-$('#inst-toggle').onclick = () => { setUI({ navInst: !ui.navInst }); renderNavSub(); };
 async function select(id) {
   current = id;
   settings = { ...settings, ...(await L.settings.set({ instance: id })) };
@@ -217,56 +206,125 @@ async function select(id) {
 }
 
 // ---- home ----
-let invList = [];
 async function renderHome() {
   const inst = instances.find(i => i.id === current);
   paintPlay();
-  // The hero is the game you were last in, never a suggestion.
-  const swap = $('#hero-name').textContent !== (inst ? inst.name : 'No instance');
-  $('#hero-name').textContent = inst ? inst.name : 'No instance';
-  $('#hero-eyebrow').textContent = !inst ? 'Get started' : inst.lastPlayed ? 'Continue' : 'Not played yet';
+  $('#hero-name').textContent = inst ? inst.name : 'Create an instance to play';
+  const pill = $('#launch-pill');
+  pill.hidden = !inst;
+  if (inst) pill.innerHTML = `<svg class="solid" viewBox="0 0 16 16"><path d="M8 1.5 14 5v6l-6 3.5L2 11V5z" /></svg><span></span>`, pill.querySelector('span').textContent = `${inst.version} ${inst.loader === 'fabric' ? 'Fabric' : 'Vanilla'}`;
   const meta = [];
-  if (inst) {
-    meta.push(instSub(inst));
-    if (inst.lastPlayed) meta.push('Played ' + ago(inst.lastPlayed));
-    if (inst.playMs > 60000) meta.push(hours(inst.playMs) + ' in total');
-  }
-  $('#hero-meta').textContent = inst ? meta.join('  ·  ') : 'Create an instance to play';
-  if (swap) { const t = $('#hero-text'); t.classList.remove('swap'); void t.offsetWidth; t.classList.add('swap'); }
+  if (inst?.lastPlayed) meta.push('Played ' + ago(inst.lastPlayed));
+  if (inst?.playMs > 60000) meta.push(hours(inst.playMs));
+  $('#hero-meta').textContent = meta.join('  ·  ');
+  $('#stage-name').textContent = account ? account.name : 'Guest';
   renderWorlds(inst);
-  const strip = $('#inst-strip');
-  strip.innerHTML = '';
-  instances.slice(0, 7).forEach(i => strip.appendChild(instCard(i, x => select(x.id))));
-  strip.appendChild(newCard());
+  renderBackdrop(inst);
+  renderServers(inst);
+  renderNews();
+}
+// The stage shows the newest screenshot taken in this instance, if there is one.
+let backdropFor;
+async function renderBackdrop(inst) {
+  backdropFor = inst?.id;
+  let url = inst ? await L.instances.backdrop(inst.id).catch(() => null) : null, soft = false;
+  // No screenshots in this instance yet: a scene shot in Lemon's test world.
+  if (!url) url = '../../assets/backdrop.jpg';
+  if (backdropFor !== inst?.id) return;
+  const bg = $('#stage-bg');
+  bg.style.backgroundImage = url ? `url("${url}")` : '';
+  bg.classList.toggle('soft', soft);
+  $('#stage').classList.toggle('has-bg', !!url);
+}
+// Instance switcher next to Launch.
+function instMenu() {
+  const old = $('#inst-menu');
+  if (old) { old.remove(); return; }
+  const m = document.createElement('div');
+  m.id = 'inst-menu'; m.className = 'inst-menu'; m.setAttribute('role', 'menu');
+  for (const i of instances) {
+    const b = document.createElement('button');
+    b.className = 'im-row' + (i.id === current ? ' on' : ''); b.setAttribute('role', 'menuitem');
+    const t = tile(i); t.classList.add('xs');
+    const tx = document.createElement('span'); tx.className = 'im-text';
+    const n = document.createElement('span'); n.className = 'im-name'; n.textContent = i.name;
+    const v = document.createElement('span'); v.className = 'im-sub'; v.textContent = instSub(i);
+    tx.append(n, v);
+    b.append(t, tx);
+    b.onclick = () => { m.remove(); if (i.id !== current) select(i.id); };
+    m.appendChild(b);
+  }
+  const add = document.createElement('button');
+  add.className = 'am-add'; add.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg><span>New instance</span>';
+  add.onclick = () => { m.remove(); openNew(); };
+  m.appendChild(add);
+  $('.launch').appendChild(m);
+  setTimeout(() => document.addEventListener('click', function close(e) {
+    if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', close); }
+  }), 0);
+}
+$('#inst-switch').onclick = e => { e.stopPropagation(); instMenu(); };
 
-  invList = inst ? await L.modrinth.installedList(inst.id) : [];
-  const inv = $('#inv');
-  inv.innerHTML = '';
-  const MAX = 22;
-  for (const it of invList.slice(0, MAX)) {
-    const slot = document.createElement('div');
-    slot.className = 'slot';
-    slot.title = it.title + (it.pack ? ' (Lemon)' : '');
-    if (it.icon) {
-      const img = document.createElement('img');
-      img.src = it.icon; img.alt = ''; img.loading = 'lazy';
-      img.onerror = () => { img.remove(); slot.textContent = it.title[0]; };
-      slot.appendChild(img);
-    } else slot.textContent = (it.title || '?')[0];
-    inv.appendChild(slot);
+// Servers from the instance's own server list, pinged live. A click joins.
+let serversFor;
+async function renderServers(inst) {
+  serversFor = inst?.id;
+  const list = inst ? await L.servers.list(inst.id).catch(() => []) : [];
+  if (serversFor !== inst?.id) return;
+  const row = $('#servers');
+  row.innerHTML = '';
+  $('#servers-meta').textContent = list.length ? 'From your multiplayer list. Click one to join' : '';
+  if (!list.length) {
+    const p = document.createElement('p'); p.className = 'pane-empty';
+    p.textContent = 'Servers you add in Minecraft\'s multiplayer menu show up here, with live player counts';
+    row.appendChild(p);
+    return;
   }
-  if (invList.length > MAX) {
-    const more = document.createElement('div');
-    more.className = 'slot more'; more.textContent = '+' + (invList.length - MAX);
-    inv.appendChild(more);
+  for (const sv of list.slice(0, 6)) {
+    const b = document.createElement('button');
+    b.className = 'server';
+    b.title = `Join ${sv.name}`;
+    const ic = document.createElement('span'); ic.className = 'server-icon';
+    const setIcon = src => { ic.innerHTML = ''; const img = document.createElement('img'); img.src = src; img.alt = ''; ic.appendChild(img); b.style.setProperty('--ic', `url("${src}")`); };
+    if (sv.icon) setIcon(sv.icon); else ic.textContent = (sv.name.trim()[0] || '?').toUpperCase();
+    const tx = document.createElement('span'); tx.className = 'server-text';
+    const n = document.createElement('span'); n.className = 'server-name'; n.textContent = sv.name.replace(/\u00a7./g, '');
+    const st = document.createElement('span'); st.className = 'server-status checking'; st.textContent = 'Checking';
+    tx.append(n, st);
+    const go = document.createElement('span'); go.className = 'world-go'; go.innerHTML = '<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" /></svg>';
+    b.append(ic, tx, go);
+    b.onclick = () => { if (!running && !busy) play('server:' + sv.address); };
+    row.appendChild(b);
+    L.servers.ping(sv.address).then(r => {
+      if (serversFor !== inst.id) return;
+      if (!r) { st.className = 'server-status off'; st.textContent = 'Offline'; return; }
+      st.className = 'server-status on';
+      st.textContent = `${r.online.toLocaleString()} online`;
+      if (r.motd) b.title = `${sv.name}\n${r.motd}`;
+      if (!sv.icon && r.icon) setIcon(r.icon);
+    });
   }
-  if (!invList.length) {
-    const p = document.createElement('p');
-    p.className = 'inv-empty';
-    p.textContent = inst?.loader === 'fabric' ? 'Mods download the first time you press Play' : 'Vanilla instance, nothing extra installed';
-    inv.appendChild(p);
+}
+
+// What's new: the last few Lemon releases from GitHub.
+let newsShown = false;
+async function renderNews() {
+  if (newsShown) return;
+  const list = await L.news().catch(() => []);
+  const box = $('#news');
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<p class="pane-empty">Release notes show up here when you are online</p>'; return; }
+  newsShown = true;
+  for (const n of list.slice(0, 2)) {
+    const b = document.createElement('button');
+    b.className = 'news-row';
+    const v = document.createElement('span'); v.className = 'news-ver mono'; v.textContent = n.version;
+    const t = document.createElement('span'); t.className = 'news-title'; t.textContent = n.title;
+    const d = document.createElement('span'); d.className = 'news-date'; d.textContent = ago(Date.parse(n.date));
+    b.append(v, t, d);
+    b.onclick = () => L.openUrl(n.url);
+    box.appendChild(b);
   }
-  $('#inv-count').textContent = invList.length ? `${invList.length} items` : '';
 }
 $('#hero-manage').onclick = () => openInstance(current);
 
@@ -292,7 +350,7 @@ async function renderWorlds(inst) {
   const list = id ? await L.instances.worlds(id).catch(() => []) : [];
   if (worldsFor !== id) return;
   row.innerHTML = '';
-  $('#worlds-head').hidden = !list.length;
+  if (!list.length) { const p = document.createElement('p'); p.className = 'pane-empty'; p.textContent = id ? 'No worlds yet. Make one in game and it shows up here' : 'Create an instance to play'; row.appendChild(p); }
   for (const w of list) {
     const b = document.createElement('button');
     b.className = 'world';
@@ -310,7 +368,6 @@ async function renderWorlds(inst) {
     row.appendChild(b);
   }
 }
-$('#home-new').onclick = openNew;
 
 // ---- instances page ----
 function renderInstancesPage() {
@@ -669,13 +726,14 @@ function setBusy(b) {
 // Play turns into Stop while the game Lemon started is running.
 function paintPlay() {
   const stop = running;
-  const set = (btn, label, mine) => {
+  const set = (btn, label, mine, idle = 'Play') => {
     btn.classList.toggle('stop', stop && mine);
     btn.disabled = stop ? !mine : busy;
     btn.querySelector('svg').innerHTML = stop && mine ? STOP_ICON : PLAY_ICON;
-    $(label).textContent = stop ? (mine ? 'Stop' : 'Playing') : busy ? 'Launching' : 'Play';
+    $(label).textContent = stop ? (mine ? 'Stop' : 'Playing') : busy ? 'Launching' : idle;
   };
-  set($('#play'), '#play-label', runningId === current);
+  const cur = instances.find(i => i.id === current);
+  set($('#play'), '#play-label', runningId === current, cur ? `Launch ${cur.version}` : 'Play');
   set($('#d-play'), '#d-play-label', runningId === detailId);
 }
 async function stopGame() {
@@ -1562,7 +1620,7 @@ const SETUP = [
       const who = document.createElement('div');
       who.innerHTML = '<b></b><p></p>';
       who.querySelector('b').textContent = account ? account.name : 'Not signed in';
-      who.querySelector('p').textContent = account ? 'Ready to play' : 'You can also do this later from the bottom left';
+      who.querySelector('p').textContent = account ? 'Ready to play' : 'You can also do this later from the top right';
       const b = document.createElement('button');
       b.className = account ? 'btn-2' : 'btn';
       b.textContent = account ? 'Use another account' : 'Sign in with Microsoft';
@@ -1672,7 +1730,7 @@ $('#setup-skip').onclick = closeSetup;
   }
   applyUI();
   renderSettings();
-  L.update.info().then(i => { $('#app-version').textContent = 'v' + i.version; showUpdate(i.status); });
+  L.update.info().then(i => { $('#app-version').textContent = 'v' + i.version; $('#rail-ver').textContent = 'v' + i.version; showUpdate(i.status); });
   L.packInfo().then(p => { packInfo = p; }).catch(() => {});
   await loadInstances();
   account = await L.account.get();

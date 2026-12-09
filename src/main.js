@@ -17,6 +17,7 @@ const diagnose = require('./diagnose');
 const AdmZip = require('adm-zip');
 const importer = require('./importer');
 const { Skins } = require('./skins');
+const servers = require('./servers');
 let lastScan = new Map(); // dir -> scanned instance, so only scanned folders can be imported
 let nowPlaying = null;
 // Which now-playing modules (Lyrics, Now playing) are on in this instance, read from the mod's config every few seconds.
@@ -534,6 +535,59 @@ ipcMain.handle('instances:worlds', (_e, id) => {
     return { name: w.name, lastPlayed: w.t, icon };
   });
 });
+// Home: the instance's server list, a live status ping, a backdrop from its newest screenshot, and release notes.
+ipcMain.handle('servers:list', (_e, id) => servers.listServers(instDir(mustInstance(id))).slice(0, 8));
+const pingCache = new Map();
+ipcMain.handle('servers:ping', async (_e, address) => {
+  const a = String(address || '').slice(0, 255);
+  const hit = pingCache.get(a);
+  if (hit && Date.now() - hit.at < 60000) return hit.v;
+  let v;
+  try { v = await servers.ping(a); } catch { v = null; }
+  pingCache.set(a, { at: Date.now(), v });
+  return v;
+});
+const backdropCache = new Map();
+ipcMain.handle('instances:backdrop', (_e, id) => {
+  const dir = path.join(instDir(mustInstance(id)), 'screenshots');
+  let best = null;
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!/\.png$/i.test(f)) continue;
+      const t = fs.statSync(path.join(dir, f)).mtimeMs;
+      if (!best || t > best.t) best = { f, t };
+    }
+  } catch {}
+  if (!best) return null;
+  const key = id + best.f + best.t;
+  if (backdropCache.has(key)) return backdropCache.get(key);
+  let url = null;
+  try { const img = nativeImage.createFromPath(path.join(dir, best.f)); if (!img.isEmpty()) url = img.resize({ width: 1280, quality: 'good' }).toJPEG(82).toString('base64'); } catch {}
+  url = url && 'data:image/jpeg;base64,' + url;
+  backdropCache.set(key, url);
+  return url;
+});
+let newsCache = null;
+ipcMain.handle('news:list', async () => {
+  if (newsCache && Date.now() - newsCache.at < 15 * 60000) return newsCache.v;
+  try {
+    const res = await fetch('https://api.github.com/repos/vaultmcsupport-pixel/lemon-client/releases?per_page=4', { headers: { 'User-Agent': `LemonClient/${app.getVersion()}`, Accept: 'application/vnd.github+json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    const H = { 'User-Agent': `LemonClient/${app.getVersion()}`, Accept: 'application/vnd.github+json' };
+    const rel = (await res.json()).filter(r => !r.draft).slice(0, 3);
+    // Release notes are empty; the tagged commit's subject says what changed.
+    const v = await Promise.all(rel.map(async r => {
+      let title = String(r.body || '').split(String.fromCharCode(10))[0].trim();
+      if (!title || /^Lemon Client [\d.]+$/.test(title)) {
+        try { const c = await (await fetch(`https://api.github.com/repos/vaultmcsupport-pixel/lemon-client/commits/${encodeURIComponent(r.tag_name)}`, { headers: H })).json(); title = String(c.commit?.message || '').split(String.fromCharCode(10))[0]; } catch {}
+      }
+      title = title.replace(/^v?\d+(\.\d+)+:\s*/, '') || 'Lemon Client ' + r.tag_name;
+      return { version: r.tag_name, title, date: r.published_at, url: r.html_url };
+    }));
+    newsCache = { at: Date.now(), v };
+    return v;
+  } catch { return newsCache ? newsCache.v : []; }
+});
 ipcMain.handle('game:launch', async (_e, instanceId, world) => {
   if (gameRunning) throw new Error('Minecraft is already running.');
   gameRunning = true;
@@ -629,7 +683,8 @@ ipcMain.handle('game:launch', async (_e, instanceId, world) => {
     const jvmArgs = splitArgs(S.java ? S.java.args : store.get('jvmArgs'));
     if (jvmArgs.length) opts.customArgs = jvmArgs;
     // Quick Play straight into a world (Minecraft 1.20 and newer understand it).
-    if (typeof world === 'string' && world && !world.includes('..')) opts.quickPlay = { type: 'singleplayer', identifier: world };
+    if (typeof world === 'string' && world.startsWith('server:')) opts.quickPlay = { type: 'multiplayer', identifier: world.slice(7).trim().slice(0, 255) };
+    else if (typeof world === 'string' && world && !world.includes('..')) opts.quickPlay = { type: 'singleplayer', identifier: world };
     const W = S.window || store.get('window');
     if (W) opts.window = W.fullscreen ? { fullscreen: true } : { width: W.width, height: W.height };
 

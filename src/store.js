@@ -30,7 +30,9 @@ class Store {
     this.file = path.join(dir, 'settings.json');
     try {
       this.data = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) };
-    } catch {
+    } catch (e) {
+      // Unreadable: keep a copy so the next save cannot silently wipe the user's settings.
+      if (e.code !== 'ENOENT') try { fs.copyFileSync(this.file, this.file + '.unreadable-' + Date.now()); } catch {}
       this.data = { ...DEFAULTS };
     }
   }
@@ -38,7 +40,10 @@ class Store {
   set(patch) {
     this.data = { ...this.data, ...patch };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2));
+    // Write then rename, so another Lemon process never reads a half-written file.
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    fs.renameSync(tmp, this.file);
     return this.data;
   }
   all() { return { ...this.data }; }
