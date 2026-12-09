@@ -47,6 +47,8 @@ public class LemonMenuScreen extends Screen {
 	private static Module.Category lastFilter = null;
 	private static Module lastEditing;
 	private static float lastScroll;
+	/** Scroll of the list you opened a module from, so Back lands on the same spot. */
+	private static float listScroll;
 	private static String lastSearch = "";
 	private Page page = lastPage;
 	private Module.Category filter = lastFilter;
@@ -88,7 +90,11 @@ public class LemonMenuScreen extends Screen {
 
 	private void snd(net.minecraft.sound.SoundEvent e) { snd(e, 1f); }
 	private void snd(net.minecraft.sound.SoundEvent e, float pitch) { played = true; Sfx.play(e, pitch); }
-	private void setEditing(Module m) { editing = lastEditing = m; scroll = scrollTarget = 0; }
+	private void setEditing(Module m) {
+		if (m != null && editing == null) listScroll = scrollTarget;
+		float to = m == null && editing != null ? listScroll : 0;
+		editing = lastEditing = m; scroll = scrollTarget = to;
+	}
 
 	@Override public boolean shouldPause() { return false; }
 
@@ -671,7 +677,7 @@ public class LemonMenuScreen extends Screen {
 
 	// ---------- plumbing ----------
 	private void go(Page target) {
-		page = lastPage = target; setEditing(null);
+		page = lastPage = target; setEditing(null); scroll = scrollTarget = 0;
 		if (target == Page.SETTINGS) { search = ""; searchFocus = false; }
 	}
 
@@ -759,7 +765,6 @@ public class LemonMenuScreen extends Screen {
 			return true;
 		}
 		if (k == GLFW.GLFW_KEY_TAB) { peekKey = true; return true; }
-		if (k == GLFW.GLFW_KEY_ESCAPE && editing != null) { setEditing(null); Sfx.play(Sfx.BACK); return true; }
 		if (LemonClient.menuKey.matchesKey(input)) { close(); return true; }
 		if (k == GLFW.GLFW_KEY_F && (input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) { searchFocus = true; return true; }
 		return super.keyPressed(input);

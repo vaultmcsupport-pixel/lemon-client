@@ -93,9 +93,10 @@ public final class WorldFx {
 	private static void render(MatrixStack matrices, VertexConsumerProvider consumers) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc.player == null || consumers == null) return;
-		boolean trailOn = Visuals.on(Visuals.TRAIL), ambientOn = Visuals.on(Visuals.AMBIENT);
+		boolean trailOn = Visuals.on(Visuals.TRAIL), ambientOn = Visuals.on(Visuals.AMBIENT), ringOn = Visuals.on(Visuals.RING);
 		if (!trailOn) trail.clear();
-		if (!trailOn && lands.isEmpty() && sparks.isEmpty() && !ambientOn) return;
+		if (!ringOn) ringY = Double.NaN;
+		if (!trailOn && lands.isEmpty() && sparks.isEmpty() && !ambientOn && !ringOn) return;
 
 		long now = Util.getMeasuringTimeMs();
 		float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1000f);
@@ -108,6 +109,7 @@ public final class WorldFx {
 		Matrix4f m = matrices.peek().getPositionMatrix();
 		Fx fx = new Fx(m, c, right, up);
 
+		if (ringOn) drawRing(mc, fx, now, dt);
 		if (trailOn) drawTrail(mc, fx, now);
 		drawLands(fx, now);
 		drawSparks(fx, now, dt);
@@ -124,6 +126,60 @@ public final class WorldFx {
 			if (consumers instanceof VertexConsumerProvider.Immediate imm) imm.draw(RenderLayers.lightning());
 		}
 		matrices.pop();
+	}
+
+	// ======================================================================
+	// follow ring
+	// ======================================================================
+
+	private static double ringY = Double.NaN;
+
+	/** A ring on the ground centred on you. It sits on the block under you, so it stays flat while you jump. */
+	private static void drawRing(MinecraftClient mc, Fx fx, long now, float dt) {
+		PlayerEntity p = mc.player;
+		if (p.isSpectator() || p.isInvisible()) return;
+		float td = mc.getRenderTickCounter().getTickProgress(true);
+		Vec3d lp = p.getLerpedPos(td);
+		double x = lp.x, y = lp.y, z = lp.z;
+		double ground = y;
+		if (!p.isOnGround()) {
+			ground = Double.NaN;
+			net.minecraft.util.math.BlockPos.Mutable bp = new net.minecraft.util.math.BlockPos.Mutable();
+			int bx = MathHelper.floor(x), bz = MathHelper.floor(z), top = MathHelper.floor(y - 0.001);
+			for (int i = 0; i < 12; i++) {
+				bp.set(bx, top - i, bz);
+				var shape = mc.world.getBlockState(bp).getCollisionShape(mc.world, bp);
+				if (!shape.isEmpty()) { ground = bp.getY() + shape.getMax(net.minecraft.util.math.Direction.Axis.Y); break; }
+			}
+			if (Double.isNaN(ground)) return;
+			ground = Math.min(ground, y);
+		}
+		// steps and slabs ease instead of snapping
+		if (Double.isNaN(ringY) || Math.abs(ringY - ground) > 3) ringY = ground;
+		else ringY += (ground - ringY) * (1 - Math.exp(-dt * 18));
+		float high = (float) (y - ringY);
+		float a = Visuals.RING.value(Visuals.FollowRing.OPACITY) / 100f * (1 - smooth(4, 12, high));
+		if (a <= 0.01f) return;
+		float r = Visuals.RING.value(Visuals.FollowRing.RADIUS) / 10f;
+		int style = Math.round(Visuals.RING.value(Visuals.FollowRing.STYLE));
+		double gy = ringY + 0.02;
+		float spin = (now % 12000) / 12000f * (float) (Math.PI * 2);
+		int segs = Math.max(48, Math.round(r * 24));
+		float th = 0.06f + r * 0.012f;
+		for (int i = 0; i < segs; i++) {
+			if (style == 1 && (i / Math.max(1, segs / 32)) % 2 == 1) continue; // dashes
+			double a0 = spin + i * Math.PI * 2 / segs, a1 = spin + (i + 1) * Math.PI * 2 / segs;
+			float t = i / (float) segs;
+			int col = Fx.alpha(Visuals.RING.colorAt(t < 0.5f ? t * 2 : 2 - t * 2), a);
+			fx.ringSeg(x, gy, z, r, th, a0, a1, col);
+		}
+		if (style == 2) { // a wave that runs out to the ring every 1.2 seconds
+			float k = (now % 1200) / 1200f;
+			float rr = r * (0.15f + 0.85f * (1 - (1 - k) * (1 - k)));
+			int col = Fx.alpha(Visuals.RING.colorAt(0.5f), a * (1 - k) * 0.8f);
+			for (int i = 0; i < segs; i++) fx.ringSeg(x, gy, z, rr, th * 0.8f, i * Math.PI * 2 / segs, (i + 1) * Math.PI * 2 / segs, col);
+		}
+		fx.flatDisc(x, gy, z, r, 48, 0, Fx.alpha(Visuals.RING.colorAt(0), a * 0.08f));
 	}
 
 	// ======================================================================
@@ -447,6 +503,19 @@ public final class WorldFx {
 				quad4(pt(o, a0, ri), pt(o, a1, ri), pt(o, a1, Math.max(0, ri - th * 1.5f)), pt(o, a0, Math.max(0, ri - th * 1.5f)), g);
 				solid = true;
 			}
+		}
+
+		/** One piece of a flat ring between two angles, with the same soft glow as flatRing. */
+		void ringSeg(double x, double y, double z, float r, float th, double a0, double a1, int col) {
+			if ((col >>> 24) == 0) return;
+			Vector3f o = rel(x, y, z);
+			float ro = r + th * 0.5f, ri = Math.max(0, r - th * 0.5f);
+			quad4(pt(o, a0, ro), pt(o, a1, ro), pt(o, a1, ri), pt(o, a0, ri), col);
+			int g = alpha(col, ((col >>> 24) / 255f) * 0.3f);
+			solid = false;
+			quad4(pt(o, a0, ro + th * 1.5f), pt(o, a1, ro + th * 1.5f), pt(o, a1, ro), pt(o, a0, ro), g);
+			quad4(pt(o, a0, ri), pt(o, a1, ri), pt(o, a1, Math.max(0, ri - th * 1.5f)), pt(o, a0, Math.max(0, ri - th * 1.5f)), g);
+			solid = true;
 		}
 
 		void flatDisc(double x, double y, double z, float r, int sides, float rot, int col) {

@@ -18,8 +18,16 @@ function parseLrc(lrc) {
   for (const raw of String(lrc || '').split(/\r?\n/)) {
     const stamps = [...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
     if (!stamps.length) continue;
-    const text = raw.replace(/\[[^\]]*\]/g, '').trim();
-    for (const m of stamps) out.push([Math.round((Number(m[1]) * 60 + Number(m[2])) * 1000), text]);
+    let text = raw.replace(/\[[^\]]*\]/g, '').trim();
+    // Enhanced LRC: "<01:02.50>word" gives each word its own time, which the mod highlights exactly.
+    const wordStamps = [...text.matchAll(/<(\d+):(\d+(?:\.\d+)?)>\s*([^<]*)/g)].filter(w => w[3].trim());
+    let words = null;
+    if (wordStamps.length) {
+      words = [];
+      for (const w of wordStamps) for (const _ of w[3].trim().split(/\s+/)) words.push(Math.round((Number(w[1]) * 60 + Number(w[2])) * 1000));
+      text = text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    }
+    for (const m of stamps) out.push(words ? [Math.round((Number(m[1]) * 60 + Number(m[2])) * 1000), text, words] : [Math.round((Number(m[1]) * 60 + Number(m[2])) * 1000), text]);
   }
   return out.sort((a, b) => a[0] - b[0]);
 }

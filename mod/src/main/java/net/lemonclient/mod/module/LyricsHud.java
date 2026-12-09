@@ -32,6 +32,10 @@ final class LyricsHud extends HudModule {
 	private long pos, at;
 	private long[] times = new long[0];
 	private String[] texts = new String[0];
+	/** Word start times for a line when the lyrics carry them (enhanced LRC), else null and they are estimated. */
+	private long[][] wordTimes = new long[0][];
+	/** Playback clock: position minus wall time. Eased toward each new reading so words never jump back and forth. */
+	private double base = Double.NaN;
 
 	private String trackKey = "";
 	private float scroll;
@@ -68,15 +72,74 @@ final class LyricsHud extends HudModule {
 			playing = o.has("playing") && o.get("playing").getAsBoolean();
 			pos = o.has("pos") ? o.get("pos").getAsLong() : 0;
 			at = o.has("at") ? o.get("at").getAsLong() : now;
+			// The launcher re-reads the player every second. A small difference is eased out over the
+			// next second; a big one (a seek, a new song) is taken at once.
+			double nb = pos - at;
+			base = Double.isNaN(base) || Math.abs(nb - base) > 600 || !playing ? nb : base + (nb - base) * 0.35;
 			JsonArray ls = o.has("lines") ? o.getAsJsonArray("lines") : new JsonArray();
 			long[] t = new long[ls.size()];
 			String[] x = new String[ls.size()];
-			for (int i = 0; i < ls.size(); i++) { JsonArray l = ls.get(i).getAsJsonArray(); t[i] = l.get(0).getAsLong(); x[i] = l.get(1).getAsString(); }
-			times = t; texts = x;
+			long[][] w = new long[ls.size()][];
+			for (int i = 0; i < ls.size(); i++) {
+				JsonArray l = ls.get(i).getAsJsonArray(); t[i] = l.get(0).getAsLong(); x[i] = l.get(1).getAsString();
+				if (l.size() > 2 && l.get(2).isJsonArray()) {
+					JsonArray wa = l.get(2).getAsJsonArray();
+					w[i] = new long[wa.size()];
+					for (int j = 0; j < wa.size(); j++) w[i][j] = wa.get(j).getAsLong();
+				}
+			}
+			times = t; texts = x; wordTimes = w;
 			have = true;
 		} catch (Exception e) {
 			// written while we read it: the next poll gets the whole file
 		}
+	}
+
+	private long clock(long now) {
+		double b = Double.isNaN(base) ? pos - at : base;
+		return Math.round(playing ? b + now : pos) + (long) LEAD_MS;
+	}
+
+	/**
+	 * How far each word of line i has been sung, 0..1. Uses real word times when the lyrics have them;
+	 * otherwise the line's time is shared out by syllables, sung over a natural pace and not stretched
+	 * across a long instrumental gap.
+	 */
+	private float[] wordFill(int i, long t) {
+		String[] words = texts[i].trim().split("\\s+");
+		float[] out = new float[words.length];
+		long start = times[i], next = i + 1 < times.length ? times[i + 1] : start + 6000;
+		long[] ws = i < wordTimes.length ? wordTimes[i] : null;
+		long[] st = new long[words.length + 1];
+		if (ws != null && ws.length >= words.length) {
+			for (int j = 0; j < words.length; j++) st[j] = ws[j];
+			st[words.length] = ws.length > words.length ? ws[words.length] : Math.min(next, st[words.length - 1] + 700);
+		} else {
+			int[] syl = new int[words.length];
+			int total = 0;
+			for (int j = 0; j < words.length; j++) { syl[j] = syllables(words[j]); total += syl[j]; }
+			long sung = Math.min((long) ((next - start) * 0.92), Math.max(700, total * 260L + 250));
+			long acc = 0;
+			for (int j = 0; j < words.length; j++) { st[j] = start + sung * acc / Math.max(1, total); acc += syl[j]; }
+			st[words.length] = start + sung;
+		}
+		for (int j = 0; j < words.length; j++) {
+			long a = st[j], b = Math.max(a + 1, st[j + 1]);
+			out[j] = Math.max(0, Math.min(1, (t - a) / (float) Math.min(b - a, 450)));
+		}
+		return out;
+	}
+
+	/** Rough syllable count: groups of vowels, at least one. */
+	private static int syllables(String w) {
+		int n = 0; boolean v = false;
+		for (char ch : w.toLowerCase().toCharArray()) {
+			boolean isV = "aeiouy".indexOf(ch) >= 0;
+			if (isV && !v) n++;
+			v = isV;
+		}
+		if (n > 1 && w.toLowerCase().endsWith("e") && !w.toLowerCase().endsWith("le")) n--;
+		return Math.max(1, n);
 	}
 
 	private static String str(JsonObject o, String k) { JsonElement e = o.get(k); return e == null || e.isJsonNull() ? "" : e.getAsString(); }
@@ -108,7 +171,7 @@ final class LyricsHud extends HudModule {
 			entries = new String[] { title, artist };
 			target = 0;
 		} else {
-			long t = pos + (playing ? now - at : 0) + (long) LEAD_MS;
+			long t = clock(now);
 			int i = -1;
 			while (i + 1 < times.length && times[i + 1] <= t) i++;
 			entries = new String[texts.length + 1];
@@ -179,13 +242,15 @@ final class LyricsHud extends HudModule {
 	private void drawIsland(DrawContext ctx, MinecraftClient mc, boolean preview, String[] entries, int cur, float dim, long now) {
 		String line, sub;
 		float progress = -1;
+		float[] fill = null;
 		boolean lyrics = "lyrics".equals(state) && times.length > 0 && !(preview && !have);
 		if (lyrics) {
 			line = cur >= 0 && cur < entries.length ? entries[cur] : GAP;
 			sub = cur + 1 < entries.length ? entries[cur + 1] : "";
 			int i = cur - 1; // index in times
-			long t = pos + (playing ? now - at : 0) + (long) LEAD_MS;
+			long t = clock(now);
 			if (i >= 0 && i + 1 < times.length) progress = Math.max(0, Math.min(1, (t - times[i]) / (float) Math.max(1, times[i + 1] - times[i])));
+			if (i >= 0 && i < texts.length && !texts[i].isBlank()) fill = wordFill(i, t);
 		} else { line = entries[0]; sub = entries.length > 1 ? entries[1] : ""; }
 		if (!line.equals(isLine)) { isPrev = isLine; isLine = line; isAt = now; }
 		isSub = sub;
@@ -234,8 +299,26 @@ final class LyricsHud extends HudModule {
 			String old = p.fitPx(FAMILY, isPrev, textW, big);
 			p.textMidPx(FAMILY, old, tx, lineCy - slide * k, big, Ui.alpha(col, (1 - k) * (1 - k) * dim));
 		}
-		if (s.shadow && k > 0.3f) GlowText.draw(p.ctx, FONT_FILE, shown, tx + p.widthPx(FAMILY, shown, big) / 2f, lineCy, big, 0.5f, accent, 0.16f * k * dim);
-		p.textMidPx(FAMILY, p.fitPx(FAMILY, shown, textW, big), tx, lineCy + slide * (1 - k), big, Ui.alpha(col, k * dim));
+		String cut = p.fitPx(FAMILY, shown, textW, big);
+		float ly = lineCy + slide * (1 - k);
+		if (fill == null) {
+			if (s.shadow && k > 0.3f) GlowText.draw(p.ctx, FONT_FILE, shown, tx + p.widthPx(FAMILY, shown, big) / 2f, lineCy, big, 0.5f, accent, 0.16f * k * dim);
+			p.textMidPx(FAMILY, cut, tx, ly, big, Ui.alpha(col, k * dim));
+		} else {
+			// word by word: sung words are lit, the word being sung fills in and glows, the rest wait dimmed
+			String[] words = cut.trim().split("\\s+");
+			float wx = tx, space = p.widthPx(FAMILY, " ", big);
+			for (int j = 0; j < words.length; j++) {
+				if (words[j].isEmpty()) continue;
+				float f = j < fill.length ? fill[j] : 0;
+				float ww = p.widthPx(FAMILY, words[j], big);
+				boolean singing = f > 0 && f < 1 || (f >= 1 && (j + 1 >= fill.length || fill[j + 1] <= 0));
+				if (s.shadow && singing && k > 0.3f) GlowText.draw(p.ctx, FONT_FILE, words[j], wx + ww / 2f, ly, big, 0.5f, accent, 0.28f * k * dim * Math.max(0.4f, f));
+				int c = f >= 1 ? col : Ui.mix(0xFF5E5E66, col, f);
+				p.textMidPx(FAMILY, words[j], wx, ly - 1.5f * u * (singing ? (float) Math.sin(Math.PI * Math.min(1, f)) : 0), big, Ui.alpha(c, k * dim));
+				wx += ww + space;
+			}
+		}
 		if (!sub.isEmpty())
 			p.textMidPx("ui", p.fitPx("ui", shownSub, textW, small), tx, y + h * 0.72f + slide * 0.5f * (1 - k), small, Ui.alpha(0xFF9A9AA2, (0.4f + 0.6f * k) * dim));
 

@@ -48,6 +48,7 @@ public final class LemonClient implements ClientModInitializer {
 
 		HudElementRegistry.addLast(id("hud"), Modules::render);
 		net.lemonclient.mod.render.WorldFx.init();
+		ServerPin.init();
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (!featuresApplied && client.options != null) { featuresApplied = true; Modules.applyFeatures(); }

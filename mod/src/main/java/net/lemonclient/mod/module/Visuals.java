@@ -20,6 +20,7 @@ public final class Visuals {
 	public static Trail TRAIL;
 	public static Landing LANDING;
 	public static Ambient AMBIENT;
+	public static FollowRing RING;
 
 	static void init(java.util.function.Function<Module, Module> add) {
 		ZOOM = (Zoom) add.apply(new Zoom());
@@ -34,6 +35,7 @@ public final class Visuals {
 		TRAIL = (Trail) add.apply(new Trail());
 		LANDING = (Landing) add.apply(new Landing());
 		AMBIENT = (Ambient) add.apply(new Ambient());
+		RING = (FollowRing) add.apply(new FollowRing());
 		CLEAR_WEATHER = add.apply(new Module("clearweather", "Clear weather", "Hides rain, snow and storm darkness on your screen only", "sparkles", Module.Category.VISUAL, false) {});
 		SHULKER_PREVIEW = add.apply(new Module("shulkerpreview", "Shulker preview", "Shows what is inside a shulker box when you hover it", "box", Module.Category.UTILITY, true) {});
 	}
@@ -230,11 +232,11 @@ public final class Visuals {
 
 	/** A glowing trail that follows you. Drawn by render/WorldFx. */
 	public static final class Trail extends FxModule {
-		public static final Setting STYLE = new Setting("style", "sparkles", "Style", 0, 3, 1, 0, "");
-		public static final Setting LENGTH = new Setting("length", "ruler", "Length", 2, 30, 1, 12, "");
+		public static final Setting STYLE = new Setting("style", "sparkles", "Style", 0, 3, 1, 2, "");
+		public static final Setting LENGTH = new Setting("length", "ruler", "Length", 2, 30, 1, 13, "");
 		public static final Setting WIDTH = new Setting("width", "move-horizontal", "Width", 5, 60, 1, 28, "");
 		static final String[] NAMES = { "Wisp", "Streak", "Helix", "Sparkles" };
-		Trail() { super("trail", "Trail", "A glowing trail behind you: wisp, streak, helix or sparkles", "sparkles", 1); }
+		Trail() { super("trail", "Trail", "A glowing trail behind you: wisp, streak, helix or sparkles", "sparkles", 0); }
 		@Override public List<Setting> settings() { return List.of(STYLE, theme, LENGTH, WIDTH); }
 		@Override public String display(Setting s, float v) {
 			if (s == STYLE) return NAMES[Math.max(0, Math.min(NAMES.length - 1, Math.round(v)))];
@@ -250,11 +252,27 @@ public final class Visuals {
 		public static final Setting SIZE = new Setting("size", "move", "Size", 40, 200, 10, 100, "%");
 		public static final Setting MIN_FALL = new Setting("minfall", "activity", "Smallest fall", 0, 10, 0.5f, 1, " blocks");
 		static final String[] NAMES = { "Squares", "Ring", "Cracks", "Shockwave" };
-		Landing() { super("landing", "Landing effect", "A glowing mark where you land: squares, ring, cracks or shockwave", "footprints", 1); }
+		Landing() { super("landing", "Landing effect", "A glowing mark where you land: squares, ring, cracks or shockwave", "footprints", 0); }
 		@Override public List<Setting> settings() { return List.of(STYLE, theme, SIZE, MIN_FALL); }
 		@Override public String display(Setting s, float v) {
 			if (s == STYLE) return NAMES[Math.max(0, Math.min(NAMES.length - 1, Math.round(v)))];
 			if (s == theme) return themeName(v);
+			return null;
+		}
+	}
+
+	/** A ring on the ground around you that follows every step, like a reach circle. */
+	public static final class FollowRing extends FxModule {
+		public static final Setting STYLE = new Setting("style", "target", "Style", 0, 2, 1, 0, "");
+		public static final Setting RADIUS = new Setting("radius", "move", "Radius", 5, 60, 1, 30, "");
+		public static final Setting OPACITY = new Setting("opacity", "eye", "Opacity", 10, 100, 5, 80, "%");
+		static final String[] NAMES = { "Solid", "Dashed", "Pulse" };
+		FollowRing() { super("ring", "Ring", "A glowing circle on the ground that follows you, like a reach zone", "target", 0); }
+		@Override public List<Setting> settings() { return List.of(STYLE, theme, RADIUS, OPACITY); }
+		@Override public String display(Setting s, float v) {
+			if (s == STYLE) return NAMES[Math.max(0, Math.min(NAMES.length - 1, Math.round(v)))];
+			if (s == theme) return themeName(v);
+			if (s == RADIUS) return String.format("%.1f blocks", v / 10f);
 			return null;
 		}
 	}
