@@ -568,7 +568,9 @@ ipcMain.handle('instances:backdrop', (_e, id) => {
   return url;
 });
 let newsCache = null;
+const newsFile = () => path.join(app.getPath('userData'), 'news-cache.json');
 ipcMain.handle('news:list', async () => {
+  if (!newsCache) try { newsCache = JSON.parse(fs.readFileSync(newsFile(), 'utf8')); } catch {}
   if (newsCache && Date.now() - newsCache.at < 15 * 60000) return newsCache.v;
   try {
     const res = await fetch('https://api.github.com/repos/vaultmcsupport-pixel/lemon-client/releases?per_page=4', { headers: { 'User-Agent': `LemonClient/${app.getVersion()}`, Accept: 'application/vnd.github+json' } });
@@ -578,13 +580,14 @@ ipcMain.handle('news:list', async () => {
     // Release notes are empty; the tagged commit's subject says what changed.
     const v = await Promise.all(rel.map(async r => {
       let title = String(r.body || '').split(String.fromCharCode(10))[0].trim();
-      if (!title || /^Lemon Client [\d.]+$/.test(title)) {
+      if (!title || /^Lemon Client v?[\d.]+$/.test(title)) {
         try { const c = await (await fetch(`https://api.github.com/repos/vaultmcsupport-pixel/lemon-client/commits/${encodeURIComponent(r.tag_name)}`, { headers: H })).json(); title = String(c.commit?.message || '').split(String.fromCharCode(10))[0]; } catch {}
       }
       title = title.replace(/^v?\d+(\.\d+)+:\s*/, '') || 'Lemon Client ' + r.tag_name;
       return { version: r.tag_name, title, date: r.published_at, url: r.html_url };
     }));
     newsCache = { at: Date.now(), v };
+    try { fs.writeFileSync(newsFile(), JSON.stringify(newsCache)); } catch {}
     return v;
   } catch { return newsCache ? newsCache.v : []; }
 });

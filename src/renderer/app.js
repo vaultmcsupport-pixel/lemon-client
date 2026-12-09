@@ -209,10 +209,9 @@ async function select(id) {
 async function renderHome() {
   const inst = instances.find(i => i.id === current);
   paintPlay();
-  $('#hero-name').textContent = inst ? inst.name : 'Create an instance to play';
-  const pill = $('#launch-pill');
-  pill.hidden = !inst;
-  if (inst) pill.innerHTML = `<svg class="solid" viewBox="0 0 16 16"><path d="M8 1.5 14 5v6l-6 3.5L2 11V5z" /></svg><span></span>`, pill.querySelector('span').textContent = `${inst.version} ${inst.loader === 'fabric' ? 'Fabric' : 'Vanilla'}`;
+  $('#hero-name').textContent = inst ? inst.name : 'No instance yet';
+  $('#launch-pill').textContent = inst ? `${inst.loader === 'fabric' ? 'Fabric' : 'Vanilla'} ${inst.version}` : 'Create one to play';
+  const dt = $('#dock-tile'); dt.innerHTML = ''; if (inst) dt.appendChild(tile(inst));
   const meta = [];
   if (inst?.lastPlayed) meta.push('Played ' + ago(inst.lastPlayed));
   if (inst?.playMs > 60000) meta.push(hours(inst.playMs));
@@ -288,19 +287,24 @@ async function renderServers(inst) {
     const setIcon = src => { ic.innerHTML = ''; const img = document.createElement('img'); img.src = src; img.alt = ''; ic.appendChild(img); b.style.setProperty('--ic', `url("${src}")`); };
     if (sv.icon) setIcon(sv.icon); else ic.textContent = (sv.name.trim()[0] || '?').toUpperCase();
     const tx = document.createElement('span'); tx.className = 'server-text';
-    const n = document.createElement('span'); n.className = 'server-name'; n.textContent = sv.name.replace(/\u00a7./g, '');
-    const st = document.createElement('span'); st.className = 'server-status checking'; st.textContent = 'Checking';
-    tx.append(n, st);
-    const go = document.createElement('span'); go.className = 'world-go'; go.innerHTML = '<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" /></svg>';
-    b.append(ic, tx, go);
+    const n = document.createElement('span'); n.className = 'server-name'; n.textContent = sv.name.replace(/§./g, '');
+    const sub = document.createElement('span'); sub.className = 'server-sub'; sub.textContent = sv.address;
+    tx.append(n, sub);
+    const ct = document.createElement('span'); ct.className = 'server-count';
+    const num = document.createElement('b'); num.textContent = '…';
+    const st = document.createElement('small'); st.className = 'server-status checking'; st.textContent = 'checking';
+    ct.append(num, st);
+    b.append(ic, tx, ct);
     b.onclick = () => { if (!running && !busy) play('server:' + sv.address); };
     row.appendChild(b);
     L.servers.ping(sv.address).then(r => {
       if (serversFor !== inst.id) return;
-      if (!r) { st.className = 'server-status off'; st.textContent = 'Offline'; return; }
+      if (!r) { num.textContent = '–'; st.className = 'server-status off'; st.textContent = 'offline'; return; }
       st.className = 'server-status on';
-      st.textContent = `${r.online.toLocaleString()} online`;
-      if (r.motd) b.title = `${sv.name}\n${r.motd}`;
+      num.textContent = r.online >= 10000 ? (r.online / 1000).toFixed(r.online >= 100000 ? 0 : 1) + 'k' : r.online.toLocaleString();
+      st.textContent = 'online';
+      if (r.motd) b.title = `${sv.name}
+${r.motd}`;
       if (!sv.icon && r.icon) setIcon(r.icon);
     });
   }
@@ -732,8 +736,7 @@ function paintPlay() {
     btn.querySelector('svg').innerHTML = stop && mine ? STOP_ICON : PLAY_ICON;
     $(label).textContent = stop ? (mine ? 'Stop' : 'Playing') : busy ? 'Launching' : idle;
   };
-  const cur = instances.find(i => i.id === current);
-  set($('#play'), '#play-label', runningId === current, cur ? `Launch ${cur.version}` : 'Play');
+    set($('#play'), '#play-label', runningId === current, 'Play');
   set($('#d-play'), '#d-play-label', runningId === detailId);
 }
 async function stopGame() {

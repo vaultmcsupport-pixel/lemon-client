@@ -877,3 +877,49 @@ html[data-scheme="light"] .rail .nav.active, html[data-scheme="light"] .rail .na
 .launch-pill svg { width: 12px; height: 12px; }
 .launch-status #status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .launch-status .progress-text { color: rgba(255, 255, 255, .8); }
+
+/* ---------- Lemon layout: player on the right, launch dock along the bottom ---------- */
+.stage { align-items: stretch; padding: 0; }
+.stage-player { flex: 1; align-items: flex-end; justify-content: flex-end; padding: 24px 9% 0 0; }
+.stage-name { margin-right: 0; font-size: 20px; line-height: 26px; background: rgba(0, 0, 0, .55); border-radius: 6px; }
+#skin { height: 290px; margin-bottom: -2px; }
+.stage-edit { left: 18px; right: auto; }
+.stage::after { content: ""; position: absolute; inset: 40% 0 0 0; z-index: 0; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .55)); }
+
+.dock { position: relative; z-index: 2; display: flex; align-items: center; gap: 20px; margin: 0 16px 16px; padding: 12px 12px 12px 14px; border-radius: 16px; background: rgba(12, 12, 15, .72); border: 1px solid rgba(255, 255, 255, .1); backdrop-filter: blur(16px) saturate(1.2); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+.dock-inst { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 0 1 300px; }
+.dock-tile { width: 52px; height: 52px; flex: none; }
+.dock-tile .inst-tile { width: 52px; height: 52px; border-radius: 10px; font-size: 22px; }
+.dock-text { display: flex; flex-direction: column; min-width: 0; }
+.dock-text b { font-family: var(--display); font-size: 19px; line-height: 24px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-text small { position: static; display: block; height: auto; padding: 0; border: 0; background: none; box-shadow: none; font-size: 13px; line-height: 18px; font-weight: 500; color: rgba(255, 255, 255, .62); }
+.dock-status { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.dock-status .progress-text { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: rgba(255, 255, 255, .75); }
+.dock-status .progress { height: 4px; }
+
+.dock .launch { flex: none; box-shadow: none; border-radius: 12px; }
+.dock .launch-main { height: 60px; min-width: 0; padding: 0 34px 0 26px; gap: 12px; border-radius: 12px 0 0 12px; background: var(--accent); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .22); }
+.dock .launch-main:hover:not(:disabled) { background: var(--accent-hover); }
+.dock .launch-main.stop { background: #e5484d; }
+.dock .launch-main svg { width: 22px; height: 22px; filter: none; }
+.dock .launch-main b { font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.dock .launch-switch { height: 60px; width: 52px; border-radius: 0 12px 12px 0; background: var(--accent); filter: brightness(.88); border-left: 1px solid rgba(0, 0, 0, .2); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .22); }
+.dock .launch-switch svg { width: 20px; height: 20px; stroke-width: 2; }
+.inst-menu { transform-origin: bottom right; }
+
+/* servers: flat rows with the player count as the headline number */
+.server::before { display: none; }
+.server { background: rgba(var(--bg-rgb), .62); border-left: 3px solid var(--line-2); min-height: 96px; }
+.server:has(.server-status.on) { border-left-color: var(--pos); }
+.server-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.server-name { font-size: 18px; line-height: 24px; -webkit-line-clamp: 1; }
+.server-sub { font-size: 13px; line-height: 18px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.server-icon { width: 56px; height: 56px; }
+.server-count { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
+.server-count b { font-family: var(--display); font-size: 24px; line-height: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.server-count .server-status { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.server-count .server-status::before { display: none; }
+.server-count .server-status.on { color: var(--pos); }
+.server .world-go { display: none; }
+.panel-head h3 { white-space: nowrap; flex: none; }
+.panel-head .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }

@@ -63,21 +63,22 @@
                 <div class="stage-name" id="stage-name"></div>
                 <img id="skin" alt="Your Minecraft skin" />
               </div>
-              <div class="launch-wrap">
-                <div class="launch"><span class="launch-pill" id="launch-pill"></span>
-                  <button id="play" class="launch-main"><svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" /></svg><span class="lm"><b id="play-label">Play</b><small id="hero-name"></small></span></button>
-                  <button class="launch-switch" id="inst-switch" aria-label="Switch instance" title="Switch instance" aria-haspopup="menu"><svg viewBox="0 0 16 16"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" /></svg></button>
-                </div>
-                <div class="launch-status" aria-live="polite">
+              <div class="dock">
+                <div class="dock-inst"><span class="dock-tile" id="dock-tile"></span><div class="dock-text"><b id="hero-name"></b><small id="launch-pill"></small></div></div>
+                <div class="dock-status" aria-live="polite">
                   <div class="progress-text"><span id="status-text">Ready</span><span id="progress-pct" class="mono"></span></div>
                   <div class="progress" role="progressbar" aria-label="Launch progress"><div class="bar" id="bar"></div></div>
+                </div>
+                <div class="launch">
+                  <button id="play" class="launch-main"><svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" /></svg><b id="play-label">Play</b></button>
+                  <button class="launch-switch" id="inst-switch" aria-label="Switch instance" title="Switch instance" aria-haspopup="menu"><svg viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" /></svg></button>
                 </div>
               </div>
             </div>
 
             <aside class="side-col">
               <div class="panel glass">
-                <div class="panel-head"><h3>Jump back in</h3><span class="meta" id="hero-meta"></span></div>
+                <div class="panel-head"><h3>Recent worlds</h3><span class="meta" id="hero-meta"></span></div>
                 <div class="world-list" id="worlds"></div>
               </div>
               <div class="panel glass">
