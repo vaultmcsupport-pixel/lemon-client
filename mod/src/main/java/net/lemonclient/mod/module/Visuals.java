@@ -1,9 +1,8 @@
 package net.lemonclient.mod.module;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.math.MathHelper;
-
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 
 /** Switches that change how the game looks. Each one is read by a small mixin. */
 public final class Visuals {
@@ -58,7 +57,7 @@ public final class Visuals {
 
 		@Override public List<Setting> settings() { return List.of(LEVEL, SMOOTH); }
 
-		public boolean active() { if (OTHER_ZOOM) return false; var k = net.lemonclient.mod.LemonClient.zoomKey; return enabled() && k != null && k.isPressed() && MinecraftClient.getInstance().currentScreen == null; }
+		public boolean active() { if (OTHER_ZOOM) return false; var k = net.lemonclient.mod.LemonClient.zoomKey; return enabled() && k != null && k.isDown() && Minecraft.getInstance().screen == null; }
 
 		/** How much the field of view is divided by this frame. */
 		public float divisor() {
@@ -73,7 +72,7 @@ public final class Visuals {
 			return current;
 		}
 
-		public void scroll(double amount) { extra = MathHelper.clamp(extra * (amount > 0 ? 1.15f : 1 / 1.15f), 0.5f, 5f); }
+		public void scroll(double amount) { extra = Mth.clamp(extra * (amount > 0 ? 1.15f : 1 / 1.15f), 0.5f, 5f); }
 
 		/** Mouse sensitivity follows the zoom, so aiming feels the same. */
 		public double sensitivity(double base) { return current <= 1.001f ? base : base / Math.sqrt(current); }
@@ -88,17 +87,17 @@ public final class Visuals {
 
 		// One pixel fire: the overlay hands over its animated flame sprite each frame you burn,
 		// and the HUD draws one row of it along the bottom edge, one GUI pixel tall.
-		private static net.minecraft.client.texture.Sprite sprite;
+		private static net.minecraft.client.renderer.texture.TextureAtlasSprite sprite;
 		private static boolean burningNow;
-		public static void burning(net.minecraft.client.texture.Sprite s) { sprite = s; burningNow = true; }
-		public static void drawStrip(net.minecraft.client.gui.DrawContext ctx) {
+		public static void burning(net.minecraft.client.renderer.texture.TextureAtlasSprite s) { sprite = s; burningNow = true; }
+		public static void drawStrip(net.minecraft.client.gui.GuiGraphics ctx) {
 			if (!burningNow || sprite == null) return;
 			burningNow = false;
-			int w = ctx.getScaledWindowWidth(), h = ctx.getScaledWindowHeight();
+			int w = ctx.guiWidth(), h = ctx.guiHeight();
 			final int ROW = 8; // a row through the middle of the flames, so it flickers like fire
 			ctx.enableScissor(0, h - 1, w, h);
 			for (int x = 0; x < w; x += 16)
-				ctx.drawSpriteStretched(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, sprite, x, h - 1 - ROW, 16, 16);
+				ctx.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, sprite, x, h - 1 - ROW, 16, 16);
 			ctx.disableScissor();
 		}
 	}
@@ -128,7 +127,7 @@ public final class Visuals {
 			return null;
 		}
 
-		public void draw(net.minecraft.client.gui.DrawContext ctx, int cx, int cy) {
+		public void draw(net.minecraft.client.gui.GuiGraphics ctx, int cx, int cy) {
 			int style = Math.round(value(STYLE)), len = Math.round(value(SIZE)), gap = Math.round(value(GAP)), t = Math.round(value(THICK));
 			if (style == 0) gap = 0;
 			int col = color(), out = 0xB0000000;
@@ -145,8 +144,8 @@ public final class Visuals {
 				case 3 -> {
 					int rad = gap + len / 2 + 2;
 					for (int a = 0; a < 360; a += 6) {
-						int x = cx + Math.round(rad * net.minecraft.util.math.MathHelper.cos(a * net.minecraft.util.math.MathHelper.RADIANS_PER_DEGREE));
-						int y = cy + Math.round(rad * net.minecraft.util.math.MathHelper.sin(a * net.minecraft.util.math.MathHelper.RADIANS_PER_DEGREE));
+						int x = cx + Math.round(rad * net.minecraft.util.Mth.cos(a * net.minecraft.util.Mth.DEG_TO_RAD));
+						int y = cy + Math.round(rad * net.minecraft.util.Mth.sin(a * net.minecraft.util.Mth.DEG_TO_RAD));
 						r.add(new int[] { x - h0, y - h0, x + h1, y + h1 });
 					}
 				}
@@ -236,7 +235,7 @@ public final class Visuals {
 		public int colorAt(float t) {
 			int th = Math.round(value(theme));
 			if (th == 6) {
-				float h = (t * 0.6f + (net.minecraft.util.Util.getMeasuringTimeMs() % 6000) / 6000f) % 1f;
+				float h = (t * 0.6f + (net.minecraft.util.Util.getMillis() % 6000) / 6000f) % 1f;
 				return 0xFF000000 | java.awt.Color.HSBtoRGB(h, 0.8f, 1f) & 0xFFFFFF;
 			}
 			if (th >= GRAD.length) return net.lemonclient.mod.ui.Ui.mix(color(), 0xFFFFFFFF, t * 0.5f);

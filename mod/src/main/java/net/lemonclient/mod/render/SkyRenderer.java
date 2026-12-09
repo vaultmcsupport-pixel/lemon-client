@@ -2,20 +2,20 @@ package net.lemonclient.mod.render;
 
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.lemonclient.mod.LemonClient;
 import net.lemonclient.mod.mixin.PostEffectPassAccessor;
 import net.lemonclient.mod.mixin.PostEffectProcessorAccessor;
 import net.lemonclient.mod.module.Visuals;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.PostEffectProcessor;
-import net.minecraft.client.render.DefaultFramebufferSet;
-import net.minecraft.client.util.memory.ObjectAllocator;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelTargetBundle;
+import net.minecraft.client.renderer.PostChain;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Util;
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
@@ -40,7 +40,7 @@ public final class SkyRenderer {
 	private static final float[][] FLASH_TINT = { { 0.78f, 0.55f, 1f }, { 1f, 0.55f, 0.4f }, { 0.75f, 0.82f, 1f } };
 
 	private static Matrix4f view, proj;
-	private static PostEffectProcessor swappedFor;
+	private static PostChain swappedFor;
 	private static GpuBuffer buffer;
 	private static boolean failed;
 
@@ -59,8 +59,8 @@ public final class SkyRenderer {
 
 	/** Whether the custom sky replaces the vanilla one this frame. */
 	public static boolean active() {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		return !failed && Visuals.on(Visuals.SKY) && mc.world != null && mc.world.getRegistryKey() == World.OVERWORLD && !shaderPackActive();
+		Minecraft mc = Minecraft.getInstance();
+		return !failed && Visuals.on(Visuals.SKY) && mc.level != null && mc.level.dimension() == Level.OVERWORLD && !shaderPackActive();
 	}
 
 	public static int style() { return Math.round(Visuals.SKY.value(Visuals.CustomSky.STYLE)); }
@@ -76,15 +76,15 @@ public final class SkyRenderer {
 	/** The title screen: a camera that turns slowly and looks a little up. */
 	public static boolean drawMenu() {
 		if (failed || shaderPackActive()) return false;
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		var win = mc.getWindow();
-		float t = (Util.getMeasuringTimeMs() % 3_600_000L) / 1000f;
-		float aspect = (float) win.getFramebufferWidth() / Math.max(1, win.getFramebufferHeight());
+		float t = (Util.getMillis() % 3_600_000L) / 1000f;
+		float aspect = (float) win.getWidth() / Math.max(1, win.getHeight());
 		Matrix4f p = new Matrix4f().perspective((float) Math.toRadians(75), aspect, 0.05f, 100f);
 		Matrix4f v = new Matrix4f().rotateX((float) Math.toRadians(-14)).rotateY((float) Math.toRadians(t * 1.6f));
 		if (style() == 6) v = new Matrix4f().rotateX((float) Math.toRadians(-16)).rotateY((float) Math.toRadians(-10 + 6 * Math.sin(t * 0.05)));
 		look(v);
-		menuDrawnAt = Util.getMeasuringTimeMs();
+		menuDrawnAt = Util.getMillis();
 		return draw(p.mul(v), style());
 	}
 
@@ -95,12 +95,12 @@ public final class SkyRenderer {
 	}
 
 	private static boolean draw(Matrix4f viewProj, int style) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		try {
-			PostEffectProcessor effect = mc.getShaderLoader().loadPostEffect(EFFECT, DefaultFramebufferSet.MAIN_ONLY);
+			PostChain effect = mc.getShaderManager().getPostChain(EFFECT, LevelTargetBundle.MAIN_TARGETS);
 			if (effect == null) return false;
 			if (effect != swappedFor) takeBuffer(effect);
-			long now = Util.getMeasuringTimeMs();
+			long now = Util.getMillis();
 			float time = (now % 3_600_000L) / 1000f;
 			float life = stormy(style) ? Math.max(0, 1 - (now - strikeAt) / 650f) : 0;
 			float flash = life <= 0 ? 0 : life * (0.55f + 0.45f * (float) Math.abs(Math.sin((now - strikeAt) / 38.0)));
@@ -113,7 +113,7 @@ public final class SkyRenderer {
 					.get();
 				RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), data);
 			}
-			effect.render(mc.getFramebuffer(), ObjectAllocator.TRIVIAL); // one pass, no extra targets
+			effect.process(mc.getMainRenderTarget(), GraphicsResourceAllocator.UNPOOLED); // one pass, no extra targets
 			return true;
 		} catch (Throwable t) {
 			failed = true; // never take the game down over the sky
@@ -123,10 +123,10 @@ public final class SkyRenderer {
 	}
 
 	/** Each client tick: schedule lightning and its thunder on storm skies. */
-	public static void tick(MinecraftClient mc) {
-		boolean menu = Util.getMeasuringTimeMs() - menuDrawnAt < 500; // the title screen sky storms too
+	public static void tick(Minecraft mc) {
+		boolean menu = Util.getMillis() - menuDrawnAt < 500; // the title screen sky storms too
 		if (!(active() || menu) || !stormy(style())) return;
-		long now = Util.getMeasuringTimeMs();
+		long now = Util.getMillis();
 		float freq = Visuals.SKY.value(Visuals.CustomSky.LIGHTNING) / 100f;
 		if (freq <= 0) return;
 		if (nextStrike == 0) nextStrike = now + 2000;
@@ -147,12 +147,12 @@ public final class SkyRenderer {
 		if (thunderAt != 0 && now >= thunderAt) {
 			thunderAt = 0;
 			if (Visuals.SKY.value(Visuals.CustomSky.THUNDER) < 0.5f) return;
-			if (mc.world == null) {
-				mc.getSoundManager().play(net.minecraft.client.sound.PositionedSoundInstance.ui(SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 0.8f + RNG.nextFloat() * 0.2f, 0.25f * thunderVol));
+			if (mc.level == null) {
+				mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(SoundEvents.LIGHTNING_BOLT_THUNDER, 0.8f + RNG.nextFloat() * 0.2f, 0.25f * thunderVol));
 			} else if (mc.player != null) {
-				var c = mc.gameRenderer.getCamera().getCameraPos();
+				var c = mc.gameRenderer.getMainCamera().position();
 				double dx = Math.cos(boltAz) * 24, dz = Math.sin(boltAz) * 24;
-				mc.world.playSoundClient(c.x + dx, c.y + 8, c.z + dz, SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, SoundCategory.WEATHER, thunderVol, 0.75f + RNG.nextFloat() * 0.25f, false);
+				mc.level.playLocalSound(c.x + dx, c.y + 8, c.z + dz, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.WEATHER, thunderVol, 0.75f + RNG.nextFloat() * 0.25f, false);
 			}
 		}
 	}
@@ -164,7 +164,7 @@ public final class SkyRenderer {
 		float[] h = HORIZON[s];
 		float r = h[0], g = h[1], b = h[2];
 		if (stormy(s)) {
-			long now = Util.getMeasuringTimeMs();
+			long now = Util.getMillis();
 			float life = Math.max(0, 1 - (now - strikeAt) / 650f) * 0.25f;
 			r += FLASH_TINT[s][0] * life; g += FLASH_TINT[s][1] * life; b += FLASH_TINT[s][2] * life;
 		}
@@ -172,7 +172,7 @@ public final class SkyRenderer {
 	}
 
 	// Vanilla makes post-effect uniform buffers read-only; swap ours in once so it can change every frame.
-	private static void takeBuffer(PostEffectProcessor effect) {
+	private static void takeBuffer(PostChain effect) {
 		var pass = ((PostEffectProcessorAccessor) effect).lemon$passes().get(0);
 		Map<String, GpuBuffer> map = ((PostEffectPassAccessor) pass).lemon$uniformBuffers();
 		GpuBuffer old = map.get(BLOCK);

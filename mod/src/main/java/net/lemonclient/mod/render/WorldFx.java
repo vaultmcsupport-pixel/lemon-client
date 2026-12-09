@@ -2,19 +2,18 @@ package net.lemonclient.mod.render;
 
 import net.lemonclient.mod.LemonClient;
 import net.lemonclient.mod.module.Visuals;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -58,17 +57,17 @@ public final class WorldFx {
 	}
 
 	/** Each client tick: landings are found here, where on-ground is exact. */
-	public static void tick(MinecraftClient mc) {
-		PlayerEntity p = mc.player;
-		if (p == null || mc.world == null) { trail.clear(); lands.clear(); sparks.clear(); motes.clear(); wasOnGround = true; return; }
-		boolean ground = p.isOnGround();
+	public static void tick(Minecraft mc) {
+		Player p = mc.player;
+		if (p == null || mc.level == null) { trail.clear(); lands.clear(); sparks.clear(); motes.clear(); wasOnGround = true; return; }
+		boolean ground = p.onGround();
 		if (!ground) peakY = wasOnGround ? p.getY() : Math.max(peakY, p.getY());
-		if (ground && !wasOnGround && Visuals.on(Visuals.LANDING) && !p.isTouchingWater() && !p.isClimbing()) {
+		if (ground && !wasOnGround && Visuals.on(Visuals.LANDING) && !p.isInWater() && !p.onClimbable()) {
 			double fall = peakY - p.getY();
 			if (fall >= Visuals.LANDING.value(Visuals.Landing.MIN_FALL)) {
-				float size = Visuals.LANDING.value(Visuals.Landing.SIZE) / 100f * (float) MathHelper.clamp(0.75 + fall * 0.12, 0.75, 1.8);
+				float size = Visuals.LANDING.value(Visuals.Landing.SIZE) / 100f * (float) Mth.clamp(0.75 + fall * 0.12, 0.75, 1.8);
 				int style = Math.round(Visuals.LANDING.value(Visuals.Landing.STYLE));
-				long now = Util.getMeasuringTimeMs();
+				long now = Util.getMillis();
 				lands.add(new Land(p.getX(), p.getY() + 0.03, p.getZ(), now, size, style, RNG.nextInt(1 << 16)));
 				if (style == 3) burst(p.getX(), p.getY() + 0.1, p.getZ(), size, now);
 			}
@@ -90,23 +89,23 @@ public final class WorldFx {
 		}
 	}
 
-	private static void render(MatrixStack matrices, VertexConsumerProvider consumers) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+	private static void render(PoseStack matrices, MultiBufferSource consumers) {
+		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null || consumers == null) return;
 		boolean trailOn = Visuals.on(Visuals.TRAIL), ambientOn = Visuals.on(Visuals.AMBIENT), ringOn = Visuals.on(Visuals.RING);
 		if (!trailOn) trail.clear();
 		if (!ringOn) ringY = Double.NaN;
 		if (!trailOn && lands.isEmpty() && sparks.isEmpty() && !ambientOn && !ringOn) return;
 
-		long now = Util.getMeasuringTimeMs();
+		long now = Util.getMillis();
 		float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1000f);
 		lastFrame = now;
-		Camera cam = mc.gameRenderer.getCamera();
-		Vec3d c = cam.getCameraPos();
-		Vector3f right = new Vector3f(1, 0, 0).rotate(cam.getRotation()), up = new Vector3f(0, 1, 0).rotate(cam.getRotation());
+		Camera cam = mc.gameRenderer.getMainCamera();
+		Vec3 c = cam.position();
+		Vector3f right = new Vector3f(1, 0, 0).rotate(cam.rotation()), up = new Vector3f(0, 1, 0).rotate(cam.rotation());
 
-		matrices.push();
-		Matrix4f m = matrices.peek().getPositionMatrix();
+		matrices.pushPose();
+		Matrix4f m = matrices.last().pose();
 		Fx fx = new Fx(m, c, right, up);
 
 		if (ringOn) drawRing(mc, fx, now, dt);
@@ -118,14 +117,14 @@ public final class WorldFx {
 		// Two passes: a coloured core with normal blending so it reads on bright ground in daylight,
 		// then the same shapes plus soft halos added as light, which is what glows at night.
 		if (!fx.quads.isEmpty()) {
-			VertexConsumer core = consumers.getBuffer(RenderLayers.debugQuads());
+			VertexConsumer core = consumers.getBuffer(RenderTypes.debugQuads());
 			fx.flush(core, true);
-			if (consumers instanceof VertexConsumerProvider.Immediate imm) imm.draw(RenderLayers.debugQuads());
+			if (consumers instanceof MultiBufferSource.BufferSource imm) imm.endBatch(RenderTypes.debugQuads());
 			VertexConsumer add = consumers.getBuffer(FxLayers.GLOW);
 			fx.flush(add, false);
-			if (consumers instanceof VertexConsumerProvider.Immediate imm) imm.draw(FxLayers.GLOW);
+			if (consumers instanceof MultiBufferSource.BufferSource imm) imm.endBatch(FxLayers.GLOW);
 		}
-		matrices.pop();
+		matrices.popPose();
 	}
 
 	// ======================================================================
@@ -135,21 +134,21 @@ public final class WorldFx {
 	private static double ringY = Double.NaN;
 
 	/** A ring on the ground centred on you. It sits on the block under you, so it stays flat while you jump. */
-	private static void drawRing(MinecraftClient mc, Fx fx, long now, float dt) {
-		PlayerEntity p = mc.player;
+	private static void drawRing(Minecraft mc, Fx fx, long now, float dt) {
+		Player p = mc.player;
 		if (p.isSpectator() || p.isInvisible()) return;
-		float td = mc.getRenderTickCounter().getTickProgress(true);
-		Vec3d lp = p.getLerpedPos(td);
+		float td = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+		Vec3 lp = p.getPosition(td);
 		double x = lp.x, y = lp.y, z = lp.z;
 		double ground = y;
-		if (!p.isOnGround()) {
+		if (!p.onGround()) {
 			ground = Double.NaN;
-			net.minecraft.util.math.BlockPos.Mutable bp = new net.minecraft.util.math.BlockPos.Mutable();
-			int bx = MathHelper.floor(x), bz = MathHelper.floor(z), top = MathHelper.floor(y - 0.001);
+			net.minecraft.core.BlockPos.MutableBlockPos bp = new net.minecraft.core.BlockPos.MutableBlockPos();
+			int bx = Mth.floor(x), bz = Mth.floor(z), top = Mth.floor(y - 0.001);
 			for (int i = 0; i < 12; i++) {
 				bp.set(bx, top - i, bz);
-				var shape = mc.world.getBlockState(bp).getCollisionShape(mc.world, bp);
-				if (!shape.isEmpty()) { ground = bp.getY() + shape.getMax(net.minecraft.util.math.Direction.Axis.Y); break; }
+				var shape = mc.level.getBlockState(bp).getCollisionShape(mc.level, bp);
+				if (!shape.isEmpty()) { ground = bp.getY() + shape.max(net.minecraft.core.Direction.Axis.Y); break; }
 			}
 			if (Double.isNaN(ground)) return;
 			ground = Math.min(ground, y);
@@ -186,10 +185,10 @@ public final class WorldFx {
 	// trail
 	// ======================================================================
 
-	private static void drawTrail(MinecraftClient mc, Fx fx, long now) {
-		PlayerEntity p = mc.player;
-		float td = mc.getRenderTickCounter().getTickProgress(true);
-		Vec3d pos = p.getLerpedPos(td);
+	private static void drawTrail(Minecraft mc, Fx fx, long now) {
+		Player p = mc.player;
+		float td = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+		Vec3 pos = p.getPosition(td);
 		int style = Math.round(Visuals.TRAIL.value(Visuals.Trail.STYLE));
 		float length = Visuals.TRAIL.value(Visuals.Trail.LENGTH) / 10f; // seconds
 		float width = Visuals.TRAIL.value(Visuals.Trail.WIDTH) / 100f;
@@ -201,11 +200,11 @@ public final class WorldFx {
 		switch (style) {
 			case 0 -> { // wisp: curls around above your head
 				double a = t * 3.1;
-				ax += Math.cos(a) * 0.42; az += Math.sin(a) * 0.42; ay += p.getHeight() + 0.25 + Math.sin(t * 2.3) * 0.18;
+				ax += Math.cos(a) * 0.42; az += Math.sin(a) * 0.42; ay += p.getBbHeight() + 0.25 + Math.sin(t * 2.3) * 0.18;
 			}
-			case 1 -> ay += p.getHeight() * 0.55; // streak at the waist
+			case 1 -> ay += p.getBbHeight() * 0.55; // streak at the waist
 			case 2, 3 -> ay += 0.15;
-			default -> ay += p.getHeight() * 0.5;
+			default -> ay += p.getBbHeight() * 0.5;
 		}
 		P last = trail.peekLast();
 		if (last == null || now - last.t >= 12 || sq(last.x - ax, last.y - ay, last.z - az) > 0.0025) trail.addLast(new P(ax, ay, az, now));
@@ -215,7 +214,7 @@ public final class WorldFx {
 		if (style == 3) { // sparkles: drop a few glinting stars as you move
 			if (last != null && sq(last.x - ax, last.y - ay, last.z - az) > 0.0004 && RNG.nextFloat() < 0.55f) {
 				Spark s = new Spark();
-				s.x = ax + (RNG.nextDouble() - 0.5) * 0.5; s.y = ay + RNG.nextDouble() * p.getHeight(); s.z = az + (RNG.nextDouble() - 0.5) * 0.5;
+				s.x = ax + (RNG.nextDouble() - 0.5) * 0.5; s.y = ay + RNG.nextDouble() * p.getBbHeight(); s.z = az + (RNG.nextDouble() - 0.5) * 0.5;
 				s.vx = (RNG.nextDouble() - 0.5) * 0.3; s.vy = 0.25 + RNG.nextDouble() * 0.4; s.vz = (RNG.nextDouble() - 0.5) * 0.3;
 				s.t = now; s.life = length * (0.6f + RNG.nextFloat() * 0.4f); s.size = width * (0.6f + RNG.nextFloat() * 0.6f) * 0.35f;
 				s.color = Visuals.TRAIL.colorAt(RNG.nextFloat());
@@ -228,7 +227,7 @@ public final class WorldFx {
 		P[] pts = trail.toArray(new P[0]);
 		int n = pts.length;
 		if (n < 2) return;
-		boolean first = mc.options.getPerspective().isFirstPerson();
+		boolean first = mc.options.getCameraType().isFirstPerson();
 		for (int strand = 0; strand < (style == 2 ? 2 : 1); strand++) {
 			Vector3f prevL = null, prevR = null;
 			int prevCol = 0;
@@ -240,7 +239,7 @@ public final class WorldFx {
 				if (style == 2) { // helix: two strands winding around your path
 					double a = q.t / 1000.0 * 9 + strand * Math.PI;
 					double r = 0.38 * width / 0.25;
-					x += Math.cos(a) * r; z += Math.sin(a) * r; y += Math.sin(a * 0.5) * 0.15 + p.getHeight() * 0.4 * along;
+					x += Math.cos(a) * r; z += Math.sin(a) * r; y += Math.sin(a * 0.5) * 0.15 + p.getBbHeight() * 0.4 * along;
 				}
 				float fade = (1 - age) * (1 - age);
 				float w = width * (style == 1 ? 0.25f + 0.75f * along : 0.35f + 0.65f * (1 - age)) * (style == 2 ? 0.35f : 1);
@@ -295,7 +294,7 @@ public final class WorldFx {
 			switch (l.style) {
 				case 0 -> { // squares: three outlines that grow out one after another
 					for (int i = 0; i < 3; i++) {
-						float kk = MathHelper.clamp(k * 1.25f - i * 0.12f, 0, 1);
+						float kk = Mth.clamp(k * 1.25f - i * 0.12f, 0, 1);
 						if (kk <= 0) continue;
 						float ee = 1 - (1 - kk) * (1 - kk) * (1 - kk);
 						float r = (0.35f + ee * 1.7f) * l.size;
@@ -362,10 +361,10 @@ public final class WorldFx {
 	// ambient particles
 	// ======================================================================
 
-	private static void drawAmbient(MinecraftClient mc, Fx fx, long now, float dt) {
+	private static void drawAmbient(Minecraft mc, Fx fx, long now, float dt) {
 		int style = Math.round(Visuals.AMBIENT.value(Visuals.Ambient.STYLE));
 		int want = Math.round(Visuals.AMBIENT.value(Visuals.Ambient.DENSITY) * 1.6f);
-		Vec3d c = fx.c;
+		Vec3 c = fx.c;
 		double R = 18;
 		while (motes.size() < want) {
 			Mote m = new Mote();
@@ -426,18 +425,18 @@ public final class WorldFx {
 	}
 
 	private static double sq(double x, double y, double z) { return x * x + y * y + z * z; }
-	private static float smooth(float a, float b, float x) { float t = MathHelper.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	private static float smooth(float a, float b, float x) { float t = Mth.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 
 	// ======================================================================
 	// drawing: additive quads relative to the camera, both faces so nothing culls
 	// ======================================================================
 
 	private static final class Fx {
-		final Matrix4f m; final Vec3d c; final Vector3f right, up;
+		final Matrix4f m; final Vec3 c; final Vector3f right, up;
 		/** Quads as 4 corners of x, y, z, then 4 colours, then 1 if the quad also gets a solid core. */
 		final List<float[]> quads = new ArrayList<>();
 		boolean solid = true;
-		Fx(Matrix4f m, Vec3d c, Vector3f right, Vector3f up) { this.m = m; this.c = c; this.right = right; this.up = up; }
+		Fx(Matrix4f m, Vec3 c, Vector3f right, Vector3f up) { this.m = m; this.c = c; this.right = right; this.up = up; }
 
 		void flush(VertexConsumer vc, boolean core) {
 			for (float[] q : quads) {
@@ -446,15 +445,15 @@ public final class WorldFx {
 					int col = Float.floatToRawIntBits(q[12 + k]);
 					int a = (col >>> 24) & 0xFF;
 					if (core) {
-						vc.vertex(m, q[k * 3], q[k * 3 + 1], q[k * 3 + 2]).color((col >> 16) & 0xFF, (col >> 8) & 0xFF, col & 0xFF, Math.round(a * 0.75f));
-					} else vc.vertex(m, q[k * 3], q[k * 3 + 1], q[k * 3 + 2]).color((col >> 16) & 0xFF, (col >> 8) & 0xFF, col & 0xFF, a);
+						vc.addVertex(m, q[k * 3], q[k * 3 + 1], q[k * 3 + 2]).setColor((col >> 16) & 0xFF, (col >> 8) & 0xFF, col & 0xFF, Math.round(a * 0.75f));
+					} else vc.addVertex(m, q[k * 3], q[k * 3 + 1], q[k * 3 + 2]).setColor((col >> 16) & 0xFF, (col >> 8) & 0xFF, col & 0xFF, a);
 				}
 			}
 		}
 
 		Vector3f rel(double x, double y, double z) { return new Vector3f((float) (x - c.x), (float) (y - c.y), (float) (z - c.z)); }
 
-		static int alpha(int col, float a) { return (Math.round(MathHelper.clamp(a, 0, 1) * ((col >>> 24) & 0xFF)) << 24) | (col & 0xFFFFFF); }
+		static int alpha(int col, float a) { return (Math.round(Mth.clamp(a, 0, 1) * ((col >>> 24) & 0xFF)) << 24) | (col & 0xFFFFFF); }
 		static int mix(int a, int b, float t) { return net.lemonclient.mod.ui.Ui.mix(a, b, t); }
 
 

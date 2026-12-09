@@ -5,16 +5,16 @@ import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import net.lemonclient.mod.Config;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
-import net.minecraft.client.gui.screen.option.OptionsScreen;
-import net.minecraft.client.gui.screen.world.SelectWorldScreen;
-import net.minecraft.client.gui.widget.PlayerSkinWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerSkinWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 
 import java.nio.file.Files;
@@ -37,7 +37,7 @@ public class LemonTitleScreen extends Screen {
 	private record Hit(float x1, float y1, float x2, float y2, Runnable action) {}
 
 	private final List<Hit> hits = new ArrayList<>();
-	private final long openedAt = Util.getMeasuringTimeMs();
+	private final long openedAt = Util.getMillis();
 	private final float[] hoverAnim = new float[3];
 	private long lastFrame;
 	private Paint p;
@@ -47,24 +47,24 @@ public class LemonTitleScreen extends Screen {
 	private long songCheckedAt, songMtime;
 	private PlayerSkinWidget skin;
 
-	public LemonTitleScreen() { super(Text.literal("Lemon Client")); }
+	public LemonTitleScreen() { super(Component.literal("Lemon Client")); }
 
 	@Override public boolean shouldCloseOnEsc() { return false; }
-	@Override public boolean shouldPause() { return false; }
+	@Override public boolean isPauseScreen() { return false; }
 
 	// layout in design pixels, shared by init (skin) and render (buttons)
 	private static final float BTN_W = 320, BTN_H = 52, BTN_GAP = 10, SKIN_W = 200, SKIN_H = 300, SKIN_GAP = 20;
 
 	@Override
 	protected void init() {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		float gs = (float) mc.getWindow().getScaleFactor(), u = Paint.unit();
-		float fh = mc.getWindow().getFramebufferHeight();
+		Minecraft mc = Minecraft.getInstance();
+		float gs = (float) mc.getWindow().getGuiScale(), u = Paint.unit();
+		float fh = mc.getWindow().getHeight();
 		int sw = Math.round(SKIN_W * u / gs), sh = Math.round(SKIN_H * u / gs);
 		float top = blockTop(fh, u);
-		skin = new PlayerSkinWidget(sw, sh, mc.getLoadedEntityModels(), mc.getSkinProvider().supplySkinTextures(mc.getGameProfile(), false));
+		skin = new PlayerSkinWidget(sw, sh, mc.getEntityModels(), mc.getSkinManager().createLookup(mc.getGameProfile(), false));
 		skin.setPosition(Math.round(width / 2f - sw / 2f), Math.round(top / gs));
-		addDrawableChild(skin);
+		addRenderableWidget(skin);
 	}
 
 	/** Top of the skin + buttons block, in screen pixels: the block sits a little above the middle. */
@@ -74,7 +74,7 @@ public class LemonTitleScreen extends Screen {
 	}
 
 	@Override
-	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		boolean sky = net.lemonclient.mod.module.Visuals.SKY != null
 			&& net.lemonclient.mod.module.Visuals.SKY.value(net.lemonclient.mod.module.Visuals.CustomSky.MENU) >= 0.5f
 			&& net.lemonclient.mod.render.SkyRenderer.drawMenu();
@@ -107,13 +107,13 @@ public class LemonTitleScreen extends Screen {
 	private void hit(float x1, float y1, float x2, float y2, Runnable r) { hits.add(new Hit(x1, y1, x2, y2, r)); }
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		hits.clear();
 		super.render(ctx, mouseX, mouseY, delta); // background and the skin
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		p = Paint.begin(ctx);
 		mx = p.mx(mouseX); my = p.mx(mouseY);
-		long now = Util.getMeasuringTimeMs();
+		long now = Util.getMillis();
 		float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1000f);
 		lastFrame = now;
 		float t = Ui.easeOut((now - openedAt) / 260f);
@@ -131,7 +131,7 @@ public class LemonTitleScreen extends Screen {
 
 		// top right: Lemon menu and quit
 		float b = p.d(36), bx = p.w - m - b;
-		iconButton("power", bx, m - p.d(5), b, t, () -> mc.scheduleStop(), "Quit");
+		iconButton("power", bx, m - p.d(5), b, t, () -> mc.stop(), "Quit");
 		bx -= b + p.d(8);
 		iconButton("sliders-horizontal", bx, m - p.d(5), b, t, () -> mc.setScreen(new LemonMenuScreen(this)), "Lemon menu");
 
@@ -139,7 +139,7 @@ public class LemonTitleScreen extends Screen {
 		drawSong(t, (1 - t) * p.d(10));
 
 		// footer
-		String ver = "Minecraft " + SharedConstants.getGameVersion().name() + "  ·  Fabric";
+		String ver = "Minecraft " + SharedConstants.getCurrentVersion().name() + "  ·  Fabric";
 		p.text(ver, m, p.h - m - p.d(10), 12, Ui.alpha(MUTED, t), false);
 		String van = "Vanilla menu";
 		float vw = p.width(van, 12, false), vx = p.w - m - vw, vy = p.h - m - p.d(10);
@@ -149,12 +149,12 @@ public class LemonTitleScreen extends Screen {
 		p.end();
 	}
 
-	private void drawButtons(MinecraftClient mc, long now, float dt) {
+	private void drawButtons(Minecraft mc, long now, float dt) {
 		String[] labels = { "Singleplayer", "Multiplayer", "Options" };
 		String[] icons = { "box", "globe", "settings" };
 		Runnable[] actions = {
 			() -> mc.setScreen(new SelectWorldScreen(this)),
-			() -> mc.setScreen(new MultiplayerScreen(this)),
+			() -> mc.setScreen(new JoinMultiplayerScreen(this)),
 			() -> mc.setScreen(new OptionsScreen(this, mc.options)),
 		};
 		float w = p.d(BTN_W), h = p.d(BTN_H), gap = p.d(BTN_GAP);
@@ -204,7 +204,7 @@ public class LemonTitleScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		if (click.button() == 0 && p != null) {
 			double px = p.mx(click.x()), py = p.mx(click.y());
 			for (int i = hits.size() - 1; i >= 0; i--) {

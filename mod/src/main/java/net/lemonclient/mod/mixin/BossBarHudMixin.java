@@ -1,9 +1,9 @@
 package net.lemonclient.mod.mixin;
 
 import net.lemonclient.mod.module.BossBarModule;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.BossBarHud;
-import net.minecraft.client.gui.hud.ClientBossBar;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.BossHealthOverlay;
+import net.minecraft.client.gui.components.LerpingBossEvent;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -15,13 +15,13 @@ import java.util.Map;
 import java.util.UUID;
 
 /** The Boss bar module draws the bars itself, where and how the player wants. */
-@Mixin(BossBarHud.class)
+@Mixin(BossHealthOverlay.class)
 public abstract class BossBarHudMixin {
-	@Shadow @Final Map<UUID, ClientBossBar> bossBars;
+	@Shadow @Final Map<UUID, LerpingBossEvent> events;
 
 	@Inject(method = "render", at = @At("HEAD"), cancellable = true)
-	private void lemon$bars(DrawContext ctx, CallbackInfo ci) {
-		BossBarModule.bars = bossBars;
+	private void lemon$bars(GuiGraphics ctx, CallbackInfo ci) {
+		BossBarModule.bars = events;
 		if (BossBarModule.active()) ci.cancel();
 	}
 }

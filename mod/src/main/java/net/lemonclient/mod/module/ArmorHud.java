@@ -2,18 +2,17 @@ package net.lemonclient.mod.module;
 
 import net.lemonclient.mod.Config;
 import net.lemonclient.mod.ui.Ui;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,7 +50,7 @@ public final class ArmorHud extends HudModule {
 	public static final Setting C_LOW = Module.color("clow", "Low damage value", 0xFFFF5555).in(C);
 	public static final Setting C_LOWEST = Module.color("clowest", "Lowest damage value", 0xFFAA0000).in(C);
 
-	private static final Identifier HOTBAR = Identifier.ofVanilla("hud/hotbar");
+	private static final Identifier HOTBAR = Identifier.withDefaultNamespace("hud/hotbar");
 	static ArmorHud INSTANCE;
 	private final List<Piece> pieces = new ArrayList<>();
 	private final int[] lastLeft = new int[6];
@@ -74,22 +73,22 @@ public final class ArmorHud extends HudModule {
 	private Setting toggleFor(int slot) { return new Setting[] { HELMET, CHEST, LEGS, BOOTS, HELD, OFFHAND }[slot]; }
 	boolean shows(int slot) { return on(toggleFor(slot)); }
 
-	private ItemStack stack(MinecraftClient mc, int slot, boolean preview) {
-		ItemStack st = mc.player == null ? ItemStack.EMPTY : mc.player.getEquippedStack(SLOTS[slot]);
+	private ItemStack stack(Minecraft mc, int slot, boolean preview) {
+		ItemStack st = mc.player == null ? ItemStack.EMPTY : mc.player.getItemBySlot(SLOTS[slot]);
 		if (st.isEmpty() && preview && (mc.player == null || noArmor(mc))) {
-			st = new ItemStack(new net.minecraft.item.Item[] { Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS, Items.DIAMOND_SWORD, Items.TOTEM_OF_UNDYING }[slot]);
-			if (st.isDamageable()) st.setDamage(st.getMaxDamage() * (slot + 1) / 8);
+			st = new ItemStack(new net.minecraft.world.item.Item[] { Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS, Items.DIAMOND_SWORD, Items.TOTEM_OF_UNDYING }[slot]);
+			if (st.isDamageableItem()) st.setDamageValue(st.getMaxDamage() * (slot + 1) / 8);
 		}
 		return st;
 	}
-	private boolean noArmor(MinecraftClient mc) {
-		for (int i = 0; i < 4; i++) if (!mc.player.getEquippedStack(SLOTS[i]).isEmpty()) return false;
+	private boolean noArmor(Minecraft mc) {
+		for (int i = 0; i < 4; i++) if (!mc.player.getItemBySlot(SLOTS[i]).isEmpty()) return false;
 		return true;
 	}
 
 	private record Cell(int slot, ItemStack stack) {}
 
-	private List<Cell> cells(MinecraftClient mc, boolean preview) {
+	private List<Cell> cells(Minecraft mc, boolean preview) {
 		List<Cell> out = new ArrayList<>();
 		for (int i = 0; i < 6; i++) {
 			if (!shows(i)) continue;
@@ -104,47 +103,47 @@ public final class ArmorHud extends HudModule {
 		if (st.isEmpty()) return null;
 		int mode = choice(SHOW);
 		String v = null;
-		boolean dmg = st.isDamageable() && (slot < 4 || on(ITEM_DAMAGE));
+		boolean dmg = st.isDamageableItem() && (slot < 4 || on(ITEM_DAMAGE));
 		if (dmg && mode < 3) {
-			int left = st.getMaxDamage() - st.getDamage();
+			int left = st.getMaxDamage() - st.getDamageValue();
 			v = switch (mode) { case 0 -> String.valueOf(left); case 1 -> Math.round(100f * left / st.getMaxDamage()) + "%"; default -> left + "/" + st.getMaxDamage(); };
-		} else if (!st.isDamageable() && on(COUNT) && st.getCount() > 1) v = String.valueOf(st.getCount());
-		else if (!st.isDamageable() && !on(HIDE_UNBREAKABLE) && mode < 3 && slot < 4) v = "∞";
-		if (on(NAME) && !on(VANILLA)) v = st.getName().getString() + (v == null ? "" : " " + v);
+		} else if (!st.isDamageableItem() && on(COUNT) && st.getCount() > 1) v = String.valueOf(st.getCount());
+		else if (!st.isDamageableItem() && !on(HIDE_UNBREAKABLE) && mode < 3 && slot < 4) v = "∞";
+		if (on(NAME) && !on(VANILLA)) v = st.getHoverName().getString() + (v == null ? "" : " " + v);
 		return v;
 	}
 
 	int color(ItemStack st) {
-		if (on(STATIC) || !st.isDamageable()) return state().color;
-		float f = (st.getMaxDamage() - st.getDamage()) / (float) st.getMaxDamage();
+		if (on(STATIC) || !st.isDamageableItem()) return state().color;
+		float f = (st.getMaxDamage() - st.getDamageValue()) / (float) st.getMaxDamage();
 		return colorOf(f > 0.8f ? C_HIGH : f > 0.6f ? C_MED : f > 0.4f ? C_MEDLOW : f > 0.2f ? C_LOW : C_LOWEST);
 	}
 
 	private boolean bar() { return choice(SHOW) == 3; }
 
 	/** One item with its text, as wide as the widest text so a row lines up. */
-	int cellW(MinecraftClient mc, int textW) { return on(VANILLA) ? 22 : 16 + (textW > 0 ? textW + 3 : 0) + 3; }
-	int textW(MinecraftClient mc, List<Cell> cs) {
+	int cellW(Minecraft mc, int textW) { return on(VANILLA) ? 22 : 16 + (textW > 0 ? textW + 3 : 0) + 3; }
+	int textW(Minecraft mc, List<Cell> cs) {
 		if (bar()) return 22;
 		int tw = 0;
-		for (Cell c : cs) { String l = label(c.stack, c.slot); if (l != null) tw = Math.max(tw, mc.textRenderer.getWidth(l)); }
+		for (Cell c : cs) { String l = label(c.stack, c.slot); if (l != null) tw = Math.max(tw, mc.font.width(l)); }
 		return tw;
 	}
 
 	private int cols(int n) { return on(VANILLA) ? n : switch (choice(LAYOUT)) { case 0 -> 2; case 1 -> Math.max(1, n); default -> 1; }; }
 	private int rowH() { return on(VANILLA) ? 33 : 18; }
 
-	private String pointsText(MinecraftClient mc) { return mc.player == null ? "20" : String.valueOf(mc.player.getArmor()); }
+	private String pointsText(Minecraft mc) { return mc.player == null ? "20" : String.valueOf(mc.player.getArmorValue()); }
 
-	@Override public int width(MinecraftClient mc, boolean preview) {
+	@Override public int width(Minecraft mc, boolean preview) {
 		if (on(INDIVIDUAL)) return 0;
 		List<Cell> cs = cells(mc, preview);
 		if (cs.isEmpty()) return 0;
 		int w = cols(cs.size()) * cellW(mc, textW(mc, cs)) + 2;
-		if (on(POINTS)) w = Math.max(w, mc.textRenderer.getWidth("Armour " + pointsText(mc)) + 4);
+		if (on(POINTS)) w = Math.max(w, mc.font.width("Armour " + pointsText(mc)) + 4);
 		return w;
 	}
-	@Override public int height(MinecraftClient mc, boolean preview) {
+	@Override public int height(Minecraft mc, boolean preview) {
 		if (on(INDIVIDUAL)) return 0;
 		List<Cell> cs = cells(mc, preview);
 		if (cs.isEmpty()) return 0;
@@ -155,17 +154,17 @@ public final class ArmorHud extends HudModule {
 	// Until the player drags it, the block hugs the hotbar on the left.
 	@Override public float x(int screenW) {
 		if (state().x >= 0 || choice(LAYOUT) == 2) return super.x(screenW);
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		return Math.max(0, screenW / 2f - 91 - 30 - width(mc, false) * state().scale);
 	}
 	@Override public float y(int screenH) {
 		if (state().y >= 0 || choice(LAYOUT) == 2) return super.y(screenH);
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		return screenH - 1 - height(mc, false) * state().scale;
 	}
 
 	@Override
-	public void draw(DrawContext ctx, MinecraftClient mc, boolean preview) {
+	public void draw(GuiGraphics ctx, Minecraft mc, boolean preview) {
 		if (!preview) alerts(mc);
 		if (on(INDIVIDUAL)) return;
 		List<Cell> cs = cells(mc, preview);
@@ -175,7 +174,7 @@ public final class ArmorHud extends HudModule {
 		if (s.background) Ui.round(ctx, 0, 0, w, h, 4, 0x88000000);
 		int tw = textW(mc, cs), cw = cellW(mc, tw), cols = cols(cs.size());
 		int oy = 0;
-		if (on(POINTS)) { ctx.drawText(mc.textRenderer, "Armour " + pointsText(mc), 2, 2, s.color, s.shadow); oy = 11; }
+		if (on(POINTS)) { ctx.drawString(mc.font, "Armour " + pointsText(mc), 2, 2, s.color, s.shadow); oy = 11; }
 		for (int i = 0; i < cs.size(); i++) {
 			Cell c = cs.get(i);
 			drawCell(ctx, mc, c.stack, c.slot, 1 + (i % cols) * cw, oy + 1 + (i / cols) * rowH(), tw);
@@ -183,54 +182,54 @@ public final class ArmorHud extends HudModule {
 	}
 
 	/** One piece at x,y: vanilla slot with the number above, or the item with its text beside it. */
-	void drawCell(DrawContext ctx, MinecraftClient mc, ItemStack stack, int slot, int x, int y, int tw) {
+	void drawCell(GuiGraphics ctx, Minecraft mc, ItemStack stack, int slot, int x, int y, int tw) {
 		Config.ModuleState s = state();
-		var tr = mc.textRenderer;
+		var tr = mc.font;
 		String t = label(stack, slot);
 		int col = stack.isEmpty() ? s.color : color(stack);
 		if (on(VANILLA)) {
-			if (t != null && !bar()) ctx.drawText(tr, t, x + 11 - tr.getWidth(t) / 2, y, col, s.shadow);
+			if (t != null && !bar()) ctx.drawString(tr, t, x + 11 - tr.width(t) / 2, y, col, s.shadow);
 			int sy = y + 10;
-			ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, HOTBAR, 182, 22, 0, 0, x, sy, 21, 22);
-			ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, HOTBAR, 182, 22, 181, 0, x + 21, sy, 1, 22);
+			ctx.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, 182, 22, 0, 0, x, sy, 21, 22);
+			ctx.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, 182, 22, 181, 0, x + 21, sy, 1, 22);
 			if (!stack.isEmpty()) {
-				ctx.drawItem(stack, x + 3, sy + 3);
-				if (on(DUR_BAR)) ctx.drawStackOverlay(tr, stack, x + 3, sy + 3, "");
-				if (bar() && stack.isDamageable()) durBar(ctx, stack, x + 1, y + 3, 20, col);
+				ctx.renderItem(stack, x + 3, sy + 3);
+				if (on(DUR_BAR)) ctx.renderItemDecorations(tr, stack, x + 3, sy + 3, "");
+				if (bar() && stack.isDamageableItem()) durBar(ctx, stack, x + 1, y + 3, 20, col);
 			}
 			return;
 		}
 		if (stack.isEmpty()) { Ui.round(ctx, x, y, x + 16, y + 16, 3, 0x33FFFFFF); return; }
 		boolean left = on(TEXT_LEFT) && tw > 0;
-		int ix = left ? x + tw + 3 : x, txx = left ? x + tw - (t == null ? 0 : tr.getWidth(t)) : x + 19;
-		ctx.drawItem(stack, ix, y);
-		if (on(DUR_BAR)) ctx.drawStackOverlay(tr, stack, ix, y, "");
-		if (bar()) { if (stack.isDamageable()) durBar(ctx, stack, left ? x : x + 19, y + 7, 22, col); return; }
-		if (t != null) ctx.drawText(tr, t, txx, y + 4, col, s.shadow);
+		int ix = left ? x + tw + 3 : x, txx = left ? x + tw - (t == null ? 0 : tr.width(t)) : x + 19;
+		ctx.renderItem(stack, ix, y);
+		if (on(DUR_BAR)) ctx.renderItemDecorations(tr, stack, ix, y, "");
+		if (bar()) { if (stack.isDamageableItem()) durBar(ctx, stack, left ? x : x + 19, y + 7, 22, col); return; }
+		if (t != null) ctx.drawString(tr, t, txx, y + 4, col, s.shadow);
 	}
 
-	private static void durBar(DrawContext ctx, ItemStack st, int x, int y, int w, int col) {
-		float f = (st.getMaxDamage() - st.getDamage()) / (float) st.getMaxDamage();
+	private static void durBar(GuiGraphics ctx, ItemStack st, int x, int y, int w, int col) {
+		float f = (st.getMaxDamage() - st.getDamageValue()) / (float) st.getMaxDamage();
 		ctx.fill(x, y, x + w, y + 3, 0x66000000);
 		ctx.fill(x, y, x + Math.round(w * f), y + 3, col | 0xFF000000);
 	}
 
 	/** Sound and message once a worn piece drops under the alert line. */
-	private void alerts(MinecraftClient mc) {
+	private void alerts(Minecraft mc) {
 		if (mc.player == null) return;
 		int sound = choice(ALERT_SOUND);
 		boolean text = on(ALERT_TEXT);
 		float at = value(ALERT_AT) / 100f;
 		for (int i = 0; i < 6; i++) {
-			ItemStack st = mc.player.getEquippedStack(SLOTS[i]);
-			int left = st.isDamageable() ? st.getMaxDamage() - st.getDamage() : -1;
-			int line = st.isDamageable() ? (int) Math.ceil(st.getMaxDamage() * at) : -1;
+			ItemStack st = mc.player.getItemBySlot(SLOTS[i]);
+			int left = st.isDamageableItem() ? st.getMaxDamage() - st.getDamageValue() : -1;
+			int line = st.isDamageableItem() ? (int) Math.ceil(st.getMaxDamage() * at) : -1;
 			if (left >= 0 && lastLeft[i] > line && left <= line && (sound > 0 || text)) {
 				if (sound > 0) {
-					SoundEvent ev = switch (sound) { case 1 -> SoundEvents.BLOCK_ANVIL_LAND; case 2 -> SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(); case 3 -> SoundEvents.BLOCK_NOTE_BLOCK_BASS.value(); default -> SoundEvents.ENTITY_ITEM_BREAK.value(); };
-					mc.getSoundManager().play(PositionedSoundInstance.ui(ev, 1f, 0.6f));
+					SoundEvent ev = switch (sound) { case 1 -> SoundEvents.ANVIL_LAND; case 2 -> SoundEvents.NOTE_BLOCK_PLING.value(); case 3 -> SoundEvents.NOTE_BLOCK_BASS.value(); default -> SoundEvents.ITEM_BREAK.value(); };
+					mc.getSoundManager().play(SimpleSoundInstance.forUI(ev, 1f, 0.6f));
 				}
-				if (text) mc.inGameHud.setOverlayMessage(Text.literal(st.getName().getString() + " is almost broken (" + left + " left)").withColor(0xFF5555), false);
+				if (text) mc.gui.setOverlayMessage(Component.literal(st.getHoverName().getString() + " is almost broken (" + left + " left)").withColor(0xFF5555), false);
 			}
 			lastLeft[i] = left;
 		}
@@ -248,19 +247,19 @@ public final class ArmorHud extends HudModule {
 		@Override public boolean enabled() { return INSTANCE.enabled() && INSTANCE.on(INDIVIDUAL) && INSTANCE.shows(slot); }
 		@Override public void setEnabled(boolean on) { INSTANCE.setValue(INSTANCE.toggleFor(slot), on ? 1 : 0); }
 		@Override public List<Setting> settings() { return List.of(); }
-		private ItemStack st(MinecraftClient mc, boolean preview) { return INSTANCE.stack(mc, slot, preview); }
-		private int tw(MinecraftClient mc, boolean preview) {
+		private ItemStack st(Minecraft mc, boolean preview) { return INSTANCE.stack(mc, slot, preview); }
+		private int tw(Minecraft mc, boolean preview) {
 			ItemStack s = st(mc, preview);
 			if (INSTANCE.bar()) return 22;
 			String l = INSTANCE.label(s, slot);
-			return l == null ? 0 : mc.textRenderer.getWidth(l);
+			return l == null ? 0 : mc.font.width(l);
 		}
-		@Override public int width(MinecraftClient mc, boolean preview) {
+		@Override public int width(Minecraft mc, boolean preview) {
 			ItemStack s = st(mc, preview);
 			if (s.isEmpty() && !INSTANCE.on(EMPTY)) return 0;
 			return INSTANCE.cellW(mc, tw(mc, preview)) + 2;
 		}
-		@Override public int height(MinecraftClient mc, boolean preview) {
+		@Override public int height(Minecraft mc, boolean preview) {
 			ItemStack s = st(mc, preview);
 			if (s.isEmpty() && !INSTANCE.on(EMPTY)) return 0;
 			return INSTANCE.rowH() + 1;
@@ -268,16 +267,16 @@ public final class ArmorHud extends HudModule {
 		// default spot: the pieces in a row left of the hotbar
 		@Override public float x(int screenW) {
 			if (state().x >= 0) return super.x(screenW);
-			MinecraftClient mc = MinecraftClient.getInstance();
+			Minecraft mc = Minecraft.getInstance();
 			float x = screenW / 2f - 91 - 30;
 			for (int i = 5; i >= slot; i--) if (INSTANCE.pieces.get(i).enabled()) x -= INSTANCE.pieces.get(i).width(mc, false) * Modules.scale(INSTANCE.pieces.get(i));
 			return Math.max(0, x);
 		}
 		@Override public float y(int screenH) {
 			if (state().y >= 0) return super.y(screenH);
-			return screenH - 1 - height(MinecraftClient.getInstance(), false) * state().scale;
+			return screenH - 1 - height(Minecraft.getInstance(), false) * state().scale;
 		}
-		@Override public void draw(DrawContext ctx, MinecraftClient mc, boolean preview) {
+		@Override public void draw(GuiGraphics ctx, Minecraft mc, boolean preview) {
 			ItemStack s = st(mc, preview);
 			if (s.isEmpty() && !INSTANCE.on(EMPTY)) return;
 			if (state().background) Ui.round(ctx, 0, 0, width(mc, preview), height(mc, preview), 4, 0x88000000);

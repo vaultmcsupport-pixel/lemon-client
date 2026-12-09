@@ -1,11 +1,10 @@
 package net.lemonclient.mod.module;
 
-import net.minecraft.client.particle.BlockDustParticle;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.particle.ParticleType;
-import net.minecraft.particle.ParticleTypes;
-
+import net.minecraft.client.particle.TerrainParticle;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.ParticleTypes;
 import java.util.List;
 import java.util.Set;
 
@@ -39,7 +38,7 @@ public final class Particles extends Module {
 	private static boolean active() { return INSTANCE != null && INSTANCE.enabled(); }
 
 	/** For particles spawned by type (most of them). */
-	public static boolean hide(ParticleEffect effect) {
+	public static boolean hide(ParticleOptions effect) {
 		if (!active()) return false;
 		if (INSTANCE.on(ALL)) return true;
 		ParticleType<?> t = effect.getType();
@@ -51,6 +50,6 @@ public final class Particles extends Module {
 	/** For particles added directly (block breaking adds its pieces this way). */
 	public static boolean hide(Particle p) {
 		if (!active()) return false;
-		return INSTANCE.on(ALL) || INSTANCE.on(BREAK) && p instanceof BlockDustParticle;
+		return INSTANCE.on(ALL) || INSTANCE.on(BREAK) && p instanceof TerrainParticle;
 	}
 }

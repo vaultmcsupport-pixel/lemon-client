@@ -9,9 +9,8 @@ import net.lemonclient.mod.Config;
 import net.lemonclient.mod.ui.GlowText;
 import net.lemonclient.mod.ui.Paint;
 import net.lemonclient.mod.ui.Ui;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -56,7 +55,7 @@ final class LyricsHud extends HudModule {
 	private static final float IW = 680, IH = 92;
 	@Override public float x(int screenW) {
 		if (!island() || !defaultPosition()) return super.x(screenW);
-		return (screenW - Paint.unit() * IW / guiScale(MinecraftClient.getInstance())) / 2f;
+		return (screenW - Paint.unit() * IW / guiScale(Minecraft.getInstance())) / 2f;
 	}
 	@Override public float y(int screenH) { return island() && defaultPosition() ? 4 : super.y(screenH); }
 
@@ -191,13 +190,13 @@ final class LyricsHud extends HudModule {
 		return playing || "lyrics".equals(state);
 	}
 
-	private float guiScale(MinecraftClient mc) { return (float) mc.getWindow().getScaleFactor(); }
+	private float guiScale(Minecraft mc) { return (float) mc.getWindow().getGuiScale(); }
 
-	@Override public int width(MinecraftClient mc, boolean preview) { return visible(preview) ? Math.round(Paint.unit() * (island() ? IW : W) / guiScale(mc)) : 0; }
-	@Override public int height(MinecraftClient mc, boolean preview) { return visible(preview) ? Math.round(Paint.unit() * (island() ? IH : H) / guiScale(mc)) : 0; }
+	@Override public int width(Minecraft mc, boolean preview) { return visible(preview) ? Math.round(Paint.unit() * (island() ? IW : W) / guiScale(mc)) : 0; }
+	@Override public int height(Minecraft mc, boolean preview) { return visible(preview) ? Math.round(Paint.unit() * (island() ? IH : H) / guiScale(mc)) : 0; }
 
 	@Override
-	public void draw(DrawContext ctx, MinecraftClient mc, boolean preview) {
+	public void draw(GuiGraphics ctx, Minecraft mc, boolean preview) {
 		if (!visible(preview)) return;
 		long now = System.currentTimeMillis();
 		// Entries shown as a list that scrolls; target is the entry that is being sung.
@@ -235,7 +234,7 @@ final class LyricsHud extends HudModule {
 		Config.ModuleState s = state();
 		float sc = Modules.scale(this);
 		Paint p = Paint.begin(ctx);
-		ctx.getMatrices().scale(1f / sc, 1f / sc);
+		ctx.pose().scale(1f / sc, 1f / sc);
 		float u = p.u * sc, cx = W * u / 2f, mid = H * u / 2f, maxW = (W - 24) * u;
 		int px = Math.max(12, Math.min(Paint.FAMILY_MAX, Math.round(PX * u)));
 		float lh = px * 1.22f, gap = px * 0.62f;
@@ -279,7 +278,7 @@ final class LyricsHud extends HudModule {
 	 * small under it, little bars that move while music plays. It springs to the width of the line,
 	 * and lines slide up and cross-fade when they change.
 	 */
-	private void drawIsland(DrawContext ctx, MinecraftClient mc, boolean preview, String[] entries, int cur, float dim, long now) {
+	private void drawIsland(GuiGraphics ctx, Minecraft mc, boolean preview, String[] entries, int cur, float dim, long now) {
 		String line, sub;
 		float progress = -1;
 		float[] fill = null;
@@ -298,7 +297,7 @@ final class LyricsHud extends HudModule {
 		Config.ModuleState s = state();
 		float sc = Modules.scale(this);
 		Paint p = Paint.begin(ctx);
-		ctx.getMatrices().scale(1f / sc, 1f / sc);
+		ctx.pose().scale(1f / sc, 1f / sc);
 		float u = p.u * sc;
 		int big = Math.max(12, Math.min(Paint.FAMILY_MAX, Math.round(25 * u))), small = Math.max(9, Math.min(36, Math.round(15 * u)));
 		float boxW = IW * u, maxText = boxW - 110 * u;

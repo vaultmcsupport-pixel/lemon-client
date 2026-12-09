@@ -3,20 +3,19 @@ package net.lemonclient.mod.module;
 import net.lemonclient.mod.Config;
 import net.lemonclient.mod.hud.Cps;
 import net.lemonclient.mod.module.Module.Category;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ServerInfo;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.LightType;
-
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.phys.Vec3;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -46,11 +45,11 @@ public final class Modules {
 	public static void init() {
 		// ---------- HUD ----------
 		add(new Text("fps", "FPS", "Frames per second", "gauge", Category.HUD, true, 0.006f, 0.01f) {
-			@Override protected String text(MinecraftClient mc) { return String.valueOf(mc.getCurrentFps()); }
+			@Override protected String text(Minecraft mc) { return String.valueOf(mc.getFps()); }
 			@Override protected String label() { return "FPS"; }
 		});
 		add(new Text("cps", "CPS", "Clicks per second for both mouse buttons", "mouse-pointer-click", Category.PVP, true, 0.006f, 0.05f) {
-			@Override protected String text(MinecraftClient mc) { return Cps.left() + " | " + Cps.right(); }
+			@Override protected String text(Minecraft mc) { return Cps.left() + " | " + Cps.right(); }
 			@Override protected String label() { return "CPS"; }
 		});
 		add(new Keystrokes());
@@ -66,13 +65,13 @@ public final class Modules {
 			private final Setting ICON = Module.toggle("icon", "Feather icon", true);
 			private final double[] hist = new double[20];
 			private int n, lastAge = -1;
-			private Vec3d last;
+			private Vec3 last;
 			@Override public List<Setting> settings() { return List.of(UNIT, VERTICAL, DECIMALS, SMOOTH, UNIT_ON, ICON); }
-			@Override protected String text(MinecraftClient mc) {
+			@Override protected String text(Minecraft mc) {
 				if (mc.player == null) { last = null; return null; }
-				int age = mc.player.age;
+				int age = mc.player.tickCount;
 				if (age != lastAge) {
-					Vec3d p = mc.player.getEntityPos();
+					Vec3 p = mc.player.position();
 					if (last != null && age == lastAge + 1) {
 						double dx = p.x - last.x, dy = on(VERTICAL) ? p.y - last.y : 0, dz = p.z - last.z;
 						double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -88,25 +87,25 @@ public final class Modules {
 			}
 			@Override protected String sample() { return "9.2"; }
 			@Override protected String label() { return on(UNIT_ON) ? new String[] { "m/s", "b/s", "km/h", "mph" }[Math.max(0, Math.min(3, choice(UNIT)))] : null; }
-			@Override protected ItemStack item(MinecraftClient mc) { return on(ICON) ? FEATHER : null; }
+			@Override protected ItemStack item(Minecraft mc) { return on(ICON) ? FEATHER : null; }
 		});
 		add(new Text("clock", "Clock", "Real-world time", "clock", Category.HUD, false, 0.92f, 0.01f) {
 			private final Setting H24 = Module.toggle("h24", "24-hour time", true), SECONDS = Module.toggle("seconds", "Show seconds", false),
 				ICON = Module.toggle("icon", "Clock icon", true), AMPM = Module.toggle("ampm", "Show AM/PM", true);
 			@Override public List<Setting> settings() { return List.of(H24, SECONDS, ICON, AMPM); }
-			@Override protected String text(MinecraftClient mc) {
+			@Override protected String text(Minecraft mc) {
 				String pat = on(H24) ? "HH:mm" : "h:mm";
 				if (on(SECONDS)) pat += ":ss";
 				if (!on(H24) && on(AMPM)) pat += " a";
 				return LocalTime.now().format(DateTimeFormatter.ofPattern(pat, Locale.ENGLISH));
 			}
-			@Override protected ItemStack item(MinecraftClient mc) { return on(ICON) ? CLOCK : null; }
+			@Override protected ItemStack item(Minecraft mc) { return on(ICON) ? CLOCK : null; }
 		});
 		add(new Text("playtime", "Session time", "How long you have been in this world or server", "timer", Category.HUD, false, 0.92f, 0.05f) {
-			@Override protected String text(MinecraftClient mc) {
-				if (mc.world == null) { joinedAt = 0; return null; }
-				if (joinedAt == 0) joinedAt = Util.getMeasuringTimeMs();
-				long s = (Util.getMeasuringTimeMs() - joinedAt) / 1000;
+			@Override protected String text(Minecraft mc) {
+				if (mc.level == null) { joinedAt = 0; return null; }
+				if (joinedAt == 0) joinedAt = Util.getMillis();
+				long s = (Util.getMillis() - joinedAt) / 1000;
 				return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
 			}
 			@Override protected String sample() { return "12:34"; }
@@ -125,13 +124,13 @@ public final class Modules {
 		add(new MediaHud());
 		add(new InventoryHud());
 		add(new Text("sprint", "Sprint status", "Shows when you are sprinting, sneaking or flying, and if it is toggled", "footprints", Category.HUD, false, 0.006f, 0.37f) {
-			@Override protected String text(MinecraftClient mc) {
+			@Override protected String text(Minecraft mc) {
 				if (mc.player == null) return null;
 				var o = mc.options;
 				if (mc.player.getAbilities().flying) return "Flying";
-				if (o.getSneakToggled().getValue() && o.sneakKey.isPressed()) return "Sneaking (toggled)";
-				if (mc.player.isSneaking()) return "Sneaking";
-				if (o.getSprintToggled().getValue() && o.sprintKey.isPressed()) return "Sprinting (toggled)";
+				if (o.toggleCrouch().get() && o.keyShift.isDown()) return "Sneaking (toggled)";
+				if (mc.player.isShiftKeyDown()) return "Sneaking";
+				if (o.toggleSprint().get() && o.keySprint.isDown()) return "Sprinting (toggled)";
 				if (mc.player.isSprinting()) return "Sprinting";
 				return null;
 			}
@@ -145,46 +144,46 @@ public final class Modules {
 		add(new TitleMenu());
 		Visuals.init(Modules::add);
 		add(new Text("server", "Server address", "The server you are playing on", "globe", Category.HUD, false, 0.42f, 0.01f) {
-			@Override protected String text(MinecraftClient mc) {
-				if (mc.world == null) return null;
-				if (mc.isInSingleplayer()) return "Singleplayer";
-				ServerInfo s = mc.getCurrentServerEntry();
-				return s == null ? null : s.address;
+			@Override protected String text(Minecraft mc) {
+				if (mc.level == null) return null;
+				if (mc.isLocalServer()) return "Singleplayer";
+				ServerData s = mc.getCurrentServer();
+				return s == null ? null : s.ip;
 			}
 			@Override protected String sample() { return "play.example.net"; }
-			@Override protected ItemStack item(MinecraftClient mc) { return GRASS; }
+			@Override protected ItemStack item(Minecraft mc) { return GRASS; }
 		});
 
 		// ---------- World ----------
 		add(new Text("day", "Day counter", "Which in-game day it is", "sun", Category.WORLD, false, 0.92f, 0.13f) {
-			@Override protected String text(MinecraftClient mc) { return mc.world == null ? null : String.valueOf(mc.world.getTimeOfDay() / 24000L + 1); }
+			@Override protected String text(Minecraft mc) { return mc.level == null ? null : String.valueOf(mc.level.getDayTime() / 24000L + 1); }
 			@Override protected String sample() { return "12"; }
 			@Override protected String label() { return "Day"; }
 			@Override protected boolean labelFirst() { return true; }
 		});
 		add(new Text("biome", "Biome", "The biome you are standing in", "trees", Category.WORLD, false, 0.92f, 0.17f) {
-			@Override protected String text(MinecraftClient mc) {
-				if (mc.world == null || mc.player == null) return null;
-				return mc.world.getBiome(mc.player.getBlockPos()).getKey().map(k -> pretty(k.getValue().getPath())).orElse(null);
+			@Override protected String text(Minecraft mc) {
+				if (mc.level == null || mc.player == null) return null;
+				return mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(k -> pretty(k.identifier().getPath())).orElse(null);
 			}
 			@Override protected String sample() { return "Cherry Grove"; }
-			@Override protected ItemStack item(MinecraftClient mc) { return SAPLING; }
+			@Override protected ItemStack item(Minecraft mc) { return SAPLING; }
 		});
 		add(new Text("light", "Light level", "Block light where you stand. Red means mobs can spawn", "lightbulb", Category.WORLD, false, 0.92f, 0.21f) {
-			@Override protected String text(MinecraftClient mc) {
-				if (mc.world == null || mc.player == null) return null;
-				BlockPos p = mc.player.getBlockPos();
-				return String.valueOf(mc.world.getLightLevel(LightType.BLOCK, p));
+			@Override protected String text(Minecraft mc) {
+				if (mc.level == null || mc.player == null) return null;
+				BlockPos p = mc.player.blockPosition();
+				return String.valueOf(mc.level.getBrightness(LightLayer.BLOCK, p));
 			}
 			@Override protected String sample() { return "7"; }
-			@Override protected ItemStack item(MinecraftClient mc) { return TORCH; }
-			@Override protected int valueColor(MinecraftClient mc, String v) { return "0".equals(v) ? 0xFFFF6B5E : state().color; }
+			@Override protected ItemStack item(Minecraft mc) { return TORCH; }
+			@Override protected int valueColor(Minecraft mc, String v) { return "0".equals(v) ? 0xFFFF6B5E : state().color; }
 		});
 
 		// ---------- PvP ----------
 		add(new Text("reach", "Reach", "Distance of your last hit", "ruler", Category.PVP, false, 0.45f, 0.62f) {
-			@Override protected String text(MinecraftClient mc) {
-				if (Combat.lastReach < 0 || Util.getMeasuringTimeMs() - Combat.lastHitAt > 3000) return null;
+			@Override protected String text(Minecraft mc) {
+				if (Combat.lastReach < 0 || Util.getMillis() - Combat.lastHitAt > 3000) return null;
 				return String.format("%.2f", Combat.lastReach);
 			}
 			@Override protected String sample() { return "2.84"; }
@@ -192,46 +191,46 @@ public final class Modules {
 			@Override protected boolean labelFirst() { return true; }
 		});
 		add(new Text("combo", "Combo", "Hits in a row without being hit back", "swords", Category.PVP, false, 0.45f, 0.66f) {
-			@Override protected String text(MinecraftClient mc) { return Combat.combo() < 2 ? null : String.valueOf(Combat.combo()); }
+			@Override protected String text(Minecraft mc) { return Combat.combo() < 2 ? null : String.valueOf(Combat.combo()); }
 			@Override protected String sample() { return "4"; }
 			@Override protected String label() { return "Combo"; }
 		});
 		add(new Text("totems", "Totem counter", "Totems of Undying in your inventory", "heart", Category.PVP, false, 0.006f, 0.25f) {
-			@Override protected String text(MinecraftClient mc) { int n = count(mc, Items.TOTEM_OF_UNDYING); return n == 0 ? null : String.valueOf(n); }
+			@Override protected String text(Minecraft mc) { int n = count(mc, Items.TOTEM_OF_UNDYING); return n == 0 ? null : String.valueOf(n); }
 			@Override protected String sample() { return "3"; }
-			@Override protected ItemStack item(MinecraftClient mc) { return TOTEM; }
+			@Override protected ItemStack item(Minecraft mc) { return TOTEM; }
 		});
 		add(new Text("arrows", "Arrow counter", "Arrows in your inventory", "target", Category.PVP, false, 0.006f, 0.29f) {
-			@Override protected String text(MinecraftClient mc) {
+			@Override protected String text(Minecraft mc) {
 				int n = count(mc, Items.ARROW) + count(mc, Items.SPECTRAL_ARROW) + count(mc, Items.TIPPED_ARROW);
 				return n == 0 ? null : String.valueOf(n);
 			}
 			@Override protected String sample() { return "64"; }
-			@Override protected ItemStack item(MinecraftClient mc) { return ARROW; }
+			@Override protected ItemStack item(Minecraft mc) { return ARROW; }
 		});
 		add(new Text("saturation", "Saturation", "Hidden food saturation", "drumstick", Category.UTILITY, false, 0.006f, 0.33f) {
-			@Override protected String text(MinecraftClient mc) {
-				return mc.player == null ? null : String.format("%.1f", mc.player.getHungerManager().getSaturationLevel());
+			@Override protected String text(Minecraft mc) {
+				return mc.player == null ? null : String.format("%.1f", mc.player.getFoodData().getSaturationLevel());
 			}
 			@Override protected String sample() { return "5.2"; }
-			@Override protected ItemStack item(MinecraftClient mc) { return CARROT; }
+			@Override protected ItemStack item(Minecraft mc) { return CARROT; }
 		});
 
 		// ---------- Features ----------
 		FULLBRIGHT = add(new Module("fullbright", "Fullbright", "See in the dark without night vision", "zap", Category.VISUAL, false) {});
 		add(new Module("togglesprint", "Toggle sprint", "Tap sprint once instead of holding it", "footprints", Category.UTILITY, false) {
-			@Override protected void onToggle(boolean on) { MinecraftClient.getInstance().options.getSprintToggled().setValue(on); }
+			@Override protected void onToggle(boolean on) { Minecraft.getInstance().options.toggleSprint().set(on); }
 		});
 		add(new Module("togglesneak", "Toggle sneak", "Tap sneak once instead of holding it", "person-standing", Category.UTILITY, false) {
-			@Override protected void onToggle(boolean on) { MinecraftClient.getInstance().options.getSneakToggled().setValue(on); }
+			@Override protected void onToggle(boolean on) { Minecraft.getInstance().options.toggleCrouch().set(on); }
 		});
 	}
 
-	static int count(MinecraftClient mc, Item item) {
+	static int count(Minecraft mc, Item item) {
 		if (mc.player == null) return 0;
-		PlayerInventory inv = mc.player.getInventory();
+		Inventory inv = mc.player.getInventory();
 		int n = 0;
-		for (int i = 0; i < inv.size(); i++) if (inv.getStack(i).isOf(item)) n += inv.getStack(i).getCount();
+		for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).is(item)) n += inv.getItem(i).getCount();
 		return n;
 	}
 
@@ -245,21 +244,21 @@ public final class Modules {
 		return b.toString();
 	}
 
-	public static void render(DrawContext ctx, RenderTickCounter tick) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc.options.hudHidden || mc.getDebugHud().shouldShowDebugHud()) return;
-		if (mc.currentScreen instanceof net.lemonclient.mod.ui.HudEditorScreen) return;
-		int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
+	public static void render(GuiGraphics ctx, DeltaTracker tick) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.options.hideGui || mc.getDebugOverlay().showDebugScreen()) return;
+		if (mc.screen instanceof net.lemonclient.mod.ui.HudEditorScreen) return;
+		int sw = ctx.guiWidth(), sh = ctx.guiHeight();
 		for (HudModule m : HUD) if (m.enabled()) draw(ctx, mc, m, sw, sh, false);
 	}
 
-	public static float scale(HudModule m) { return MathHelper.clamp(m.state().scale, 0.5f, 3f); }
+	public static float scale(HudModule m) { return Mth.clamp(m.state().scale, 0.5f, 3f); }
 
 	/**
 	 * Where a module goes. Modules still on their default spot stack in a left or right column
 	 * (the right one starts below vanilla's effect icons); moved ones use their saved position.
 	 */
-	public static float[] position(MinecraftClient mc, HudModule m, int sw, int sh, boolean preview) {
+	public static float[] position(Minecraft mc, HudModule m, int sw, int sh, boolean preview) {
 		float sc = scale(m);
 		float w = m.width(mc, preview) * sc, h = m.height(mc, preview) * sc;
 		if (m.anchor != HudModule.Anchor.FREE && m.defaultPosition()) {
@@ -273,29 +272,29 @@ public final class Modules {
 			float x = m.anchor == HudModule.Anchor.LEFT ? 2 : m.anchor == HudModule.Anchor.TOP ? (sw - w) / 2f : sw - w - 2;
 			return new float[] { x, Math.min(y, Math.max(0, sh - h)) };
 		}
-		float x = MathHelper.clamp(m.x(sw), 0, Math.max(0, sw - w));
-		float y = MathHelper.clamp(m.y(sh), 0, Math.max(0, sh - h));
+		float x = Mth.clamp(m.x(sw), 0, Math.max(0, sw - w));
+		float y = Mth.clamp(m.y(sh), 0, Math.max(0, sh - h));
 		return new float[] { x, y };
 	}
 
-	private static float rightTop(MinecraftClient mc) {
+	private static float rightTop(Minecraft mc) {
 		if (mc.player == null) return 2;
 		boolean good = false, bad = false;
-		for (var e : mc.player.getStatusEffects()) {
-			if (!e.shouldShowIcon()) continue;
-			if (e.getEffectType().value().isBeneficial()) good = true; else bad = true;
+		for (var e : mc.player.getActiveEffects()) {
+			if (!e.showIcon()) continue;
+			if (e.getEffect().value().isBeneficial()) good = true; else bad = true;
 		}
 		return bad ? 54 : good ? 28 : 2;
 	}
 
-	public static void draw(DrawContext ctx, MinecraftClient mc, HudModule m, int sw, int sh, boolean preview) {
+	public static void draw(GuiGraphics ctx, Minecraft mc, HudModule m, int sw, int sh, boolean preview) {
 		float sc = scale(m);
 		float[] p = position(mc, m, sw, sh, preview);
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(Math.round(p[0]), Math.round(p[1]));
-		ctx.getMatrices().scale(sc, sc);
+		ctx.pose().pushMatrix();
+		ctx.pose().translate(Math.round(p[0]), Math.round(p[1]));
+		ctx.pose().scale(sc, sc);
 		m.draw(ctx, mc, preview);
-		ctx.getMatrices().popMatrix();
+		ctx.pose().popMatrix();
 	}
 
 	public static Module byId(String id) {

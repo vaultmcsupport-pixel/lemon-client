@@ -12,12 +12,12 @@ import net.lemonclient.mod.emote.Emotes;
 import net.lemonclient.mod.module.HudModule;
 import net.lemonclient.mod.module.Module;
 import net.lemonclient.mod.module.Modules;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
@@ -61,7 +61,7 @@ public class LemonMenuScreen extends Screen {
 	private String hoverKey = "";
 	private boolean searchFocus;
 	private float scroll, scrollTarget;
-	private final long openedAt = Util.getMeasuringTimeMs();
+	private final long openedAt = Util.getMillis();
 	private final Screen parent;
 	private Paint p;
 	private float fade = 1;
@@ -78,7 +78,7 @@ public class LemonMenuScreen extends Screen {
 	private record ModEntry(String id, String name, ConfigScreenFactory<?> factory) {}
 
 	public LemonMenuScreen(Screen parent) {
-		super(Text.literal("Lemon Client"));
+		super(Component.literal("Lemon Client"));
 		this.parent = parent;
 		scroll = scrollTarget = lastScroll;
 	}
@@ -96,26 +96,26 @@ public class LemonMenuScreen extends Screen {
 		if (!opened) { opened = true; Sfx.play(Sfx.OPEN); }
 	}
 
-	private void snd(net.minecraft.sound.SoundEvent e) { snd(e, 1f); }
-	private void snd(net.minecraft.sound.SoundEvent e, float pitch) { played = true; Sfx.play(e, pitch); }
+	private void snd(net.minecraft.sounds.SoundEvent e) { snd(e, 1f); }
+	private void snd(net.minecraft.sounds.SoundEvent e, float pitch) { played = true; Sfx.play(e, pitch); }
 	private void setEditing(Module m) {
 		if (m != null && editing == null) listScroll = scrollTarget;
 		float to = m == null && editing != null ? listScroll : 0;
 		editing = lastEditing = m; scroll = scrollTarget = to;
 	}
 
-	@Override public boolean shouldPause() { return false; }
+	@Override public boolean isPauseScreen() { return false; }
 
 	private int accent() { return Config.get.accent | 0xFF000000; }
 	private int c(int color) { return Ui.alpha(color, fade); }
 
 	// ---------- frame ----------
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		hits.clear();
 		p = Paint.begin(ctx);
 		mx = p.mx(mouseX); my = p.mx(mouseY);
-		float t = Ui.easeOut((Util.getMeasuringTimeMs() - openedAt) / 220f);
+		float t = Ui.easeOut((Util.getMillis() - openedAt) / 220f);
 		peekT = Ui.approach(peekT, peeking() ? 1 : 0, 1 / 60f, 18f);
 		fade = t * (1 - peekT);
 		lastScroll = scrollTarget;
@@ -177,7 +177,7 @@ public class LemonMenuScreen extends Screen {
 
 	// While peeking, no blur or dim behind the menu: you are there to look at the game.
 	@Override
-	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		if (peekT > 0.3f) return;
 		super.renderBackground(ctx, mouseX, mouseY, delta);
 	}
@@ -213,7 +213,7 @@ public class LemonMenuScreen extends Screen {
 		float sy = y + p.d(72), sh = p.d(36), sx = x + pad, swd = sw - pad * 2;
 		p.panel(sx, sy, swd, sh, p.d(8), c(0x40000000), c(searchFocus ? accent() : LINE2));
 		p.icon("search", sx + p.d(18), sy + sh / 2, 14, c(MUTED));
-		boolean caret = searchFocus && (Util.getMeasuringTimeMs() / 500) % 2 == 0;
+		boolean caret = searchFocus && (Util.getMillis() / 500) % 2 == 0;
 		String shown = search.isEmpty() && !searchFocus ? "Search" : p.fit(search, swd - p.d(70), 14, false) + (caret ? "|" : "");
 		p.textMid(shown, sx + p.d(34), sy + sh / 2, 13, c(search.isEmpty() && !searchFocus ? MUTED : TEXT), false);
 		hit(sx, sy, sx + swd, sy + sh, () -> { searchFocus = true; played = true; if (editing != null) setEditing(null); if (page != Page.MODULES && page != Page.EMOTES && page != Page.MODS) go(Page.MODULES); });
@@ -225,10 +225,10 @@ public class LemonMenuScreen extends Screen {
 		ny = navItem("Mod settings", "puzzle", page == Page.MODS && editing == null, x + pad, ny, swd, () -> go(Page.MODS));
 		ny += p.d(18);
 		ny = navLabel("Customize", x + pad, ny);
-		ny = navItem("Edit HUD", "move", false, x + pad, ny, swd, () -> client.setScreen(new HudEditorScreen(this)));
+		ny = navItem("Edit HUD", "move", false, x + pad, ny, swd, () -> minecraft.setScreen(new HudEditorScreen(this)));
 		navItem("Settings", "settings", page == Page.SETTINGS && editing == null, x + pad, ny, swd, () -> go(Page.SETTINGS));
 
-		String hint = LemonClient.menuKey.getBoundKeyLocalizedText().getString() + " to close";
+		String hint = LemonClient.menuKey.getTranslatedKeyMessage().getString() + " to close";
 		p.text(hint, x + pad + p.d(10), y + H - p.d(28), 11, c(MUTED), false);
 	}
 
@@ -301,7 +301,7 @@ public class LemonMenuScreen extends Screen {
 		}
 		String sub = editing != null ? editing.description : switch (page) {
 			case MODULES -> count() + " modules. Click a card to switch it on or off";
-			case EMOTES -> "Hold " + LemonClient.emoteKey.getBoundKeyLocalizedText().getString() + " in game for the wheel. Only you see your emotes";
+			case EMOTES -> "Hold " + LemonClient.emoteKey.getTranslatedKeyMessage().getString() + " in game for the wheel. Only you see your emotes";
 			case MODS -> "Settings screens of the mods in this instance";
 			case SETTINGS -> "Lemon Client in-game settings";
 		};
@@ -409,7 +409,7 @@ public class LemonMenuScreen extends Screen {
 
 	private static String keyName(int key) {
 		if (key < 0) return "None";
-		String n = net.minecraft.client.util.InputUtil.Type.KEYSYM.createFromCode(key).getLocalizedText().getString();
+		String n = com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(key).getDisplayName().getString();
 		return n.length() > 14 ? n.substring(0, 14) : n.toUpperCase(java.util.Locale.ROOT);
 	}
 	private float drawModuleSettings(float cx, float y, float cw, float top, float bottom) {
@@ -477,7 +477,7 @@ public class LemonMenuScreen extends Screen {
 				v -> s.scale = Math.round((0.5f + 1.5f * v.floatValue()) * 20) / 20f,
 				dir -> { s.scale = Math.max(0.5f, Math.min(2f, Math.round((s.scale + dir * 0.05f) * 20) / 20f)); Config.save(); });
 			y = r.swatches(y, "palette", "Text colour", SWATCHES, s.color, col -> s.color = col);
-			y = r.button(y, "move", "Position", "Drag it anywhere in the HUD editor", "Edit HUD", () -> client.setScreen(new HudEditorScreen(this)));
+			y = r.button(y, "move", "Position", "Drag it anywhere in the HUD editor", "Edit HUD", () -> minecraft.setScreen(new HudEditorScreen(this)));
 		}
 		y = r.button(y, "refresh-ccw", "Reset module", m.isHud() ? "Every setting, the position, size and colours" : "Every setting back to its default", "Reset", () -> { resetModule(m); snd(Sfx.BACK); });
 		y = r.end(y);
@@ -491,17 +491,17 @@ public class LemonMenuScreen extends Screen {
 			p.end();
 			var ctx = p.ctx;
 			float g = p.gs;
-			int mw = hm.width(client, true), mh = hm.height(client, true);
+			int mw = hm.width(minecraft, true), mh = hm.height(minecraft, true);
 			// shrink to fit the box, so tall or wide modules never spill out of the preview
 			float sc = Modules.scale(hm);
 			if (mw > 0 && mh > 0) sc = Math.min(sc, Math.min((pw - p.d(24)) / g / mw, (ph - p.d(24)) / g / mh));
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate((cx + pw / 2) / g - mw * sc / 2, (y + ph / 2) / g - mh * sc / 2);
-			ctx.getMatrices().scale(sc, sc);
-			hm.draw(ctx, client, true);
-			ctx.getMatrices().popMatrix();
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().scale(1f / g, 1f / g);
+			ctx.pose().pushMatrix();
+			ctx.pose().translate((cx + pw / 2) / g - mw * sc / 2, (y + ph / 2) / g - mh * sc / 2);
+			ctx.pose().scale(sc, sc);
+			hm.draw(ctx, minecraft, true);
+			ctx.pose().popMatrix();
+			ctx.pose().pushMatrix();
+			ctx.pose().scale(1f / g, 1f / g);
 			y += ph;
 		}
 		return y + p.d(10);
@@ -664,7 +664,7 @@ public class LemonMenuScreen extends Screen {
 			boolean hov = inView() && hover(bx, by, bx + bs, by + bs);
 			p.panel(bx, by, bs, bs, p.d(7), c(hov ? 0x26FFFFFF : 0x12FFFFFF), c(LINE2));
 			float cxm = bx + bs / 2, cym = by + bs / 2;
-			var ms = p.ctx.getMatrices();
+			var ms = p.ctx.pose();
 			ms.pushMatrix();
 			if (right) { ms.translate(cxm, cym); ms.scale(-1, 1); ms.translate(-cxm, -cym); }
 			p.icon("chevron-left", cxm, cym, 14, c(hov ? TEXT : TEXT2));
@@ -691,7 +691,7 @@ public class LemonMenuScreen extends Screen {
 			float next = base(y, st.icon(), st.title(), null);
 			boolean on = typing == st && typingModule == m;
 			String v = m.textOf(st);
-			boolean caret = on && (Util.getMeasuringTimeMs() / 500) % 2 == 0;
+			boolean caret = on && (Util.getMillis() / 500) % 2 == 0;
 			float bw = p.d(220), bh = p.d(32), bx = x + w - p.d(24) - bw, by = y + rowH / 2 - bh / 2;
 			ops.add(() -> {
 				p.panel(bx, by, bw, bh, p.d(8), c(0x30000000), c(on ? accent() : LINE2));
@@ -753,7 +753,7 @@ public class LemonMenuScreen extends Screen {
 			p.icon(all[e].icon, x + cardW / 2, yy + p.d(18) + tile / 2, 22, c(Ui.mix(TEXT2, accent(), hv)));
 			p.textCentered(em.label, x + cardW / 2, yy + p.d(78), 13.5f, c(TEXT), true);
 			p.textCentered(hov ? "Play" : (em.duration == 0 ? "Loops" : (em.duration / 1000f) + "s"), x + cardW / 2, yy + p.d(78) + p.cap(13.5f) + p.d(8), 12, c(hov ? accent() : MUTED), false);
-			hit(x, yy, x + cardW, yy + cardH, () -> { played = true; close(); Emotes.play(em); });
+			hit(x, yy, x + cardW, yy + cardH, () -> { played = true; onClose(); Emotes.play(em); });
 			i++;
 		}
 		y += ((i + cols - 1) / cols) * (cardH + gap) + p.d(12);
@@ -761,7 +761,7 @@ public class LemonMenuScreen extends Screen {
 		y = r.start(y);
 		y = r.toggle(y, "eye", "Third person while emoting", "The camera turns to face you, then switches back", Config.get.emoteThirdPerson, v -> Config.get.emoteThirdPerson = v);
 		y = r.toggle(y, "footprints", "Stop when moving", "Walking, jumping or attacking ends the emote", Config.get.emoteStopOnMove, v -> Config.get.emoteStopOnMove = v);
-		y = r.button(y, "keyboard", "Emote wheel key", "Change it in Options, Controls, Key Binds", LemonClient.emoteKey.getBoundKeyLocalizedText().getString(), () -> {});
+		y = r.button(y, "keyboard", "Emote wheel key", "Change it in Options, Controls, Key Binds", LemonClient.emoteKey.getTranslatedKeyMessage().getString(), () -> {});
 		return r.end(y);
 	}
 
@@ -774,7 +774,7 @@ public class LemonMenuScreen extends Screen {
 		for (ModEntry e : mods) {
 			if (!matches(e.name, e.id)) continue;
 			y = r.button(y, "mod:" + e.id, e.name, null, "Open", () -> {
-				try { client.setScreen(e.factory.create(this)); }
+				try { minecraft.setScreen(e.factory.create(this)); }
 				catch (Throwable t) { LemonClient.LOG.warn("Could not open settings for {}", e.id, t); }
 			});
 			n++;
@@ -792,8 +792,8 @@ public class LemonMenuScreen extends Screen {
 		y = r.slider(y, "music", "Menu sounds", Config.get.uiSound == 0 ? "Off" : Config.get.uiSound + "%", Config.get.uiSound / 100f,
 			d -> Config.get.uiSound = (int) Math.round(d * 20) * 5,
 			dir -> { Config.get.uiSound = Math.max(0, Math.min(100, Config.get.uiSound + dir * 10)); Config.save(); });
-		y = r.button(y, "keyboard", "Menu key", "Change it in Options, Controls, Key Binds", LemonClient.menuKey.getBoundKeyLocalizedText().getString(), () -> {});
-		y = r.button(y, "move", "HUD layout", "Drag modules where you want them", "Edit HUD", () -> client.setScreen(new HudEditorScreen(this)));
+		y = r.button(y, "keyboard", "Menu key", "Change it in Options, Controls, Key Binds", LemonClient.menuKey.getTranslatedKeyMessage().getString(), () -> {});
+		y = r.button(y, "move", "HUD layout", "Drag modules where you want them", "Edit HUD", () -> minecraft.setScreen(new HudEditorScreen(this)));
 		y = r.button(y, "refresh-ccw", "Reset HUD positions", "Every module goes back where it started", "Reset", () -> {
 			for (HudModule m : Modules.HUD) { var s = m.state(); s.x = s.y = -1; }
 			Config.save();
@@ -856,7 +856,7 @@ public class LemonMenuScreen extends Screen {
 	public void mouseMoved(double x, double y) { lastMouseX = x; lastMouseY = y; }
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		lastMouseX = click.x(); lastMouseY = click.y();
 		if (click.button() == 0 && p != null) {
 			double px = p.mx(click.x()), py = p.mx(click.y());
@@ -880,7 +880,7 @@ public class LemonMenuScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseDragged(Click click, double dx, double dy) {
+	public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
 		lastMouseX = click.x(); lastMouseY = click.y();
 		if (dragAction != null && p != null) { updateDrag(p.mx(click.x())); return true; }
 		return super.mouseDragged(click, dx, dy);
@@ -892,7 +892,7 @@ public class LemonMenuScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseReleased(Click click) {
+	public boolean mouseReleased(MouseButtonEvent click) {
 		peekMouse = false;
 		if (dragAction != null) { dragAction = null; Config.save(); Sfx.play(Sfx.CLICK, 1.2f); return true; }
 		return super.mouseReleased(click);
@@ -905,7 +905,7 @@ public class LemonMenuScreen extends Screen {
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		int k = input.key();
 		if (listening != null) {
 			listeningModule.setValue(listening, k == GLFW.GLFW_KEY_ESCAPE ? -1 : k);
@@ -923,28 +923,28 @@ public class LemonMenuScreen extends Screen {
 			return true;
 		}
 		if (k == GLFW.GLFW_KEY_TAB) { peekKey = true; return true; }
-		if (LemonClient.menuKey.matchesKey(input)) { close(); return true; }
+		if (LemonClient.menuKey.matches(input)) { onClose(); return true; }
 		if (k == GLFW.GLFW_KEY_F && (input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) { searchFocus = true; return true; }
 		return super.keyPressed(input);
 	}
 
 	@Override
-	public boolean keyReleased(KeyInput input) {
+	public boolean keyReleased(KeyEvent input) {
 		if (input.key() == GLFW.GLFW_KEY_TAB) { peekKey = false; return true; }
 		return super.keyReleased(input);
 	}
 
 	@Override
-	public boolean charTyped(CharInput input) {
-		if (typing != null && input.isValidChar()) { String v = typingModule.textOf(typing); if (v.length() < 32) typingModule.setText(typing, v + input.asString()); return true; }
-		if (searchFocus && input.isValidChar() && search.length() < 32) { search += input.asString(); lastSearch = search; scroll = scrollTarget = 0; return true; }
+	public boolean charTyped(CharacterEvent input) {
+		if (typing != null && input.isAllowedChatCharacter()) { String v = typingModule.textOf(typing); if (v.length() < 32) typingModule.setText(typing, v + input.codepointAsString()); return true; }
+		if (searchFocus && input.isAllowedChatCharacter() && search.length() < 32) { search += input.codepointAsString(); lastSearch = search; scroll = scrollTarget = 0; return true; }
 		return super.charTyped(input);
 	}
 
 	@Override
-	public void close() {
+	public void onClose() {
 		Config.save();
 		Sfx.play(Sfx.CLOSE);
-		client.setScreen(parent);
+		minecraft.setScreen(parent);
 	}
 }

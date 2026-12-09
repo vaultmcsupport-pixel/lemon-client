@@ -2,9 +2,9 @@ package net.lemonclient.mod.module;
 
 import net.lemonclient.mod.Config;
 import net.lemonclient.mod.ui.Ui;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * A movable piece of the Lemon HUD. Simple ones give a value, an optional label in the accent
@@ -35,7 +35,7 @@ public abstract class HudModule extends Module {
 	@Override public Config.ModuleState state() { return Config.module(id, defaultOn, defaultBackground()); }
 
 	/** The value shown; null hides the module for now. */
-	protected String text(MinecraftClient mc) { return null; }
+	protected String text(Minecraft mc) { return null; }
 	/** Shown in the editor and menu preview when text() has nothing to say. */
 	protected String sample() { return name; }
 	/** Short word in the accent colour, such as FPS. */
@@ -43,47 +43,47 @@ public abstract class HudModule extends Module {
 	/** Label before the value ("Reach 2.84") instead of after ("583 FPS"). */
 	protected boolean labelFirst() { return false; }
 	/** Vanilla item drawn before the text. */
-	protected ItemStack item(MinecraftClient mc) { return null; }
+	protected ItemStack item(Minecraft mc) { return null; }
 	/** Colour of the value; the module's text colour unless a module means something by it. */
-	protected int valueColor(MinecraftClient mc, String value) { return state().color; }
+	protected int valueColor(Minecraft mc, String value) { return state().color; }
 
-	private String value(MinecraftClient mc, boolean preview) {
+	private String value(Minecraft mc, boolean preview) {
 		String t = text(mc);
 		return t == null && preview ? sample() : t;
 	}
 
-	public int width(MinecraftClient mc, boolean preview) {
+	public int width(Minecraft mc, boolean preview) {
 		String v = value(mc, preview);
 		if (v == null) return 0;
-		var tr = mc.textRenderer;
-		int w = pad() * 2 + tr.getWidth(v);
-		if (label() != null) w += 4 + tr.getWidth(label());
+		var tr = mc.font;
+		int w = pad() * 2 + tr.width(v);
+		if (label() != null) w += 4 + tr.width(label());
 		if (item(mc) != null) w += 18;
 		return w;
 	}
 
-	public int height(MinecraftClient mc, boolean preview) { return item(mc) != null ? Math.max(lineH(), 17) : lineH(); }
+	public int height(Minecraft mc, boolean preview) { return item(mc) != null ? Math.max(lineH(), 17) : lineH(); }
 
 	/** Draws at 0,0 in module space (already translated and scaled). */
-	public void draw(DrawContext ctx, MinecraftClient mc, boolean preview) {
+	public void draw(GuiGraphics ctx, Minecraft mc, boolean preview) {
 		String v = value(mc, preview);
 		if (v == null) return;
 		Config.ModuleState s = state();
-		var tr = mc.textRenderer;
+		var tr = mc.font;
 		int w = width(mc, preview), h = height(mc, preview);
 		background(ctx, w, h);
 		int x = pad(), ty = (h - 8) / 2 + 1;
 		ItemStack it = item(mc);
-		if (it != null) { ctx.drawItem(it, x - 1, (h - 16) / 2); x += 18; }
+		if (it != null) { ctx.renderItem(it, x - 1, (h - 16) / 2); x += 18; }
 		String l = label();
 		int accent = Config.get.accent | 0xFF000000;
-		if (l != null && labelFirst()) { ctx.drawText(tr, l, x, ty, accent, s.shadow); x += tr.getWidth(l) + 4; }
-		ctx.drawText(tr, v, x, ty, valueColor(mc, v), s.shadow);
-		x += tr.getWidth(v) + 4;
-		if (l != null && !labelFirst()) ctx.drawText(tr, l, x, ty, accent, s.shadow);
+		if (l != null && labelFirst()) { ctx.drawString(tr, l, x, ty, accent, s.shadow); x += tr.width(l) + 4; }
+		ctx.drawString(tr, v, x, ty, valueColor(mc, v), s.shadow);
+		x += tr.width(v) + 4;
+		if (l != null && !labelFirst()) ctx.drawString(tr, l, x, ty, accent, s.shadow);
 	}
 
-	protected void background(DrawContext ctx, int w, int h) {
+	protected void background(GuiGraphics ctx, int w, int h) {
 		if (state().background) Ui.round(ctx, 0, 0, w, h, 3, 0x70000000);
 	}
 

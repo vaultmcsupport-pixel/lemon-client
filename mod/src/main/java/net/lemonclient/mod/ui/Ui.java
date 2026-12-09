@@ -1,11 +1,11 @@
 package net.lemonclient.mod.ui;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 
 /** Drawing helpers: rounded rectangles from fills, colour maths and easing. */
 public final class Ui {
 	/** Filled rectangle with rounded corners, x2/y2 exclusive. */
-	public static void round(DrawContext c, int x1, int y1, int x2, int y2, int r, int color) {
+	public static void round(GuiGraphics c, int x1, int y1, int x2, int y2, int r, int color) {
 		if ((color >>> 24) == 0) return;
 		r = Math.max(0, Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2)));
 		if (r == 0) { c.fill(x1, y1, x2, y2, color); return; }
@@ -19,7 +19,7 @@ public final class Ui {
 	}
 
 	/** One pixel outline with rounded corners. */
-	public static void outline(DrawContext c, int x1, int y1, int x2, int y2, int r, int color) {
+	public static void outline(GuiGraphics c, int x1, int y1, int x2, int y2, int r, int color) {
 		r = Math.max(0, Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2)));
 		c.fill(x1 + r, y1, x2 - r, y1 + 1, color);
 		c.fill(x1 + r, y2 - 1, x2 - r, y2, color);

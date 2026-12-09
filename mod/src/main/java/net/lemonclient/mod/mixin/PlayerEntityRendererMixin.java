@@ -1,34 +1,34 @@
 package net.lemonclient.mod.mixin;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.lemonclient.mod.emote.Emotes;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.entity.PlayerEntityRenderer;
-import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.PlayerLikeEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.Avatar;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Whole-body emote moves (flips, spins, bounces) and the sneak toggle, for your own player only. */
-@Mixin(PlayerEntityRenderer.class)
+@Mixin(AvatarRenderer.class)
 public abstract class PlayerEntityRendererMixin {
 	private static boolean lemonclient$mine(int id) {
 		if (Emotes.current() == null) return false;
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		return mc.player != null && id == mc.player.getId();
 	}
 
-	@Inject(method = "setupTransforms(Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;FF)V", at = @At("TAIL"))
-	private void lemonclient$root(PlayerEntityRenderState state, MatrixStack matrices, float bodyYaw, float baseHeight, CallbackInfo ci) {
+	@Inject(method = "setupRotations(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V", at = @At("TAIL"))
+	private void lemonclient$root(AvatarRenderState state, PoseStack matrices, float bodyYaw, float baseHeight, CallbackInfo ci) {
 		if (lemonclient$mine(state.id)) Emotes.applyRoot(matrices);
 	}
 
-	@Inject(method = "updateRenderState(Lnet/minecraft/entity/PlayerLikeEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V", at = @At("TAIL"))
-	private void lemonclient$sneak(PlayerLikeEntity entity, PlayerEntityRenderState state, float tickProgress, CallbackInfo ci) {
+	@Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("TAIL"))
+	private void lemonclient$sneak(Avatar entity, AvatarRenderState state, float tickProgress, CallbackInfo ci) {
 		if (!lemonclient$mine(state.id)) return;
-		if (Emotes.sneaking()) state.isInSneakingPose = true;
-		if (entity instanceof net.minecraft.entity.LivingEntity l) net.lemonclient.mod.emote.Props.hand(l, state);
+		if (Emotes.sneaking()) state.isCrouching = true;
+		if (entity instanceof net.minecraft.world.entity.LivingEntity l) net.lemonclient.mod.emote.Props.hand(l, state);
 	}
 }

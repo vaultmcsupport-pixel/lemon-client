@@ -1,27 +1,26 @@
 package net.lemonclient.mod.tooltip;
 
 import net.lemonclient.mod.ui.Ui;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.tooltip.TooltipComponent;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipData;
-
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.ItemStack;
 import java.util.List;
 
 /** A shulker box's 27 slots drawn as a grid inside its tooltip, tinted with the box colour. */
 public final class ShulkerTooltip {
 	private ShulkerTooltip() {}
 
-	public record Data(List<ItemStack> stacks, int color) implements TooltipData {}
+	public record Data(List<ItemStack> stacks, int color) implements TooltipComponent {}
 
-	public record Component(Data data) implements TooltipComponent {
+	public record Component(Data data) implements ClientTooltipComponent {
 		private static final int S = 18;
-		@Override public int getHeight(TextRenderer tr) { return 3 * S + 6; }
-		@Override public int getWidth(TextRenderer tr) { return 9 * S + 2; }
+		@Override public int getHeight(Font tr) { return 3 * S + 6; }
+		@Override public int getWidth(Font tr) { return 9 * S + 2; }
 
 		@Override
-		public void drawItems(TextRenderer tr, int x, int y, int width, int height, DrawContext ctx) {
+		public void renderImage(Font tr, int x, int y, int width, int height, GuiGraphics ctx) {
 			// a vanilla inventory panel and bevelled slots, gently tinted with the box colour
 			int c = data.color | 0xFF000000;
 			int panel = Ui.mix(0xFFC6C6C6, c, 0.30f), light = Ui.mix(0xFFFFFFFF, c, 0.15f), dark = Ui.mix(0xFF555555, c, 0.25f);
@@ -37,8 +36,8 @@ public final class ShulkerTooltip {
 				ctx.fill(sx + 1, sy + S - 1, sx + S, sy + S, sLight); ctx.fill(sx + S - 1, sy + 1, sx + S, sy + S, sLight);
 				ItemStack s = i < data.stacks.size() ? data.stacks.get(i) : ItemStack.EMPTY;
 				if (s.isEmpty()) continue;
-				ctx.drawItem(s, sx + 1, sy + 1);
-				ctx.drawStackOverlay(tr, s, sx + 1, sy + 1);
+				ctx.renderItem(s, sx + 1, sy + 1);
+				ctx.renderItemDecorations(tr, s, sx + 1, sy + 1);
 			}
 		}
 	}

@@ -2,16 +2,15 @@ package net.lemonclient.mod.module;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.loader.api.FabricLoader;
 import net.lemonclient.mod.LemonClient;
 import net.lemonclient.mod.ui.Ui;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -59,22 +58,22 @@ public final class MediaHud extends HudModule {
 		net.lemonclient.mod.ui.Sfx.play(net.lemonclient.mod.ui.Sfx.CLICK);
 	}
 
-	public void tick(MinecraftClient mc) {
+	public void tick(Minecraft mc) {
 		if (!enabled()) return;
 		Setting[] ks = { KEY_PREV, KEY_PLAY, KEY_NEXT };
 		String[] cmds = { "prev", "toggle", "next" };
 		for (int i = 0; i < 3; i++) {
 			int k = keyOf(ks[i]);
-			boolean d = k >= 0 && mc.currentScreen == null && net.minecraft.client.util.InputUtil.isKeyPressed(mc.getWindow(), k);
+			boolean d = k >= 0 && mc.screen == null && com.mojang.blaze3d.platform.InputConstants.isKeyDown(mc.getWindow(), k);
 			if (d && !keyDown[i]) send(cmds[i]);
 			keyDown[i] = d;
 		}
 	}
 
 	/** Clicks on the buttons while chat is open. x,y in GUI pixels. */
-	public boolean click(MinecraftClient mc, double x, double y) {
+	public boolean click(Minecraft mc, double x, double y) {
 		if (!enabled() || !on(BUTTONS) || !visible(false)) return false;
-		int sw = mc.getWindow().getScaledWidth(), sh = mc.getWindow().getScaledHeight();
+		int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
 		float[] p = Modules.position(mc, this, sw, sh, false);
 		float sc = Modules.scale(this);
 		double lx = (x - p[0]) / sc, ly = (y - p[1]) / sc;
@@ -115,7 +114,7 @@ public final class MediaHud extends HudModule {
 				hasCover = false;
 				if (ct != 0) try (InputStream in = Files.newInputStream(COVER)) {
 					NativeImage img = NativeImage.read(in);
-					MinecraftClient.getInstance().getTextureManager().registerTexture(TEX, new NativeImageBackedTexture(TEX::toString, img));
+					Minecraft.getInstance().getTextureManager().register(TEX, new DynamicTexture(TEX::toString, img));
 					hasCover = true;
 				}
 			}
@@ -130,10 +129,10 @@ public final class MediaHud extends HudModule {
 		return have && !title.isEmpty() && System.currentTimeMillis() - at < 10_000;
 	}
 
-	@Override public int width(MinecraftClient mc, boolean preview) { return visible(preview) ? W() : 0; }
-	@Override public int height(MinecraftClient mc, boolean preview) { return visible(preview) ? H() : 0; }
+	@Override public int width(Minecraft mc, boolean preview) { return visible(preview) ? W() : 0; }
+	@Override public int height(Minecraft mc, boolean preview) { return visible(preview) ? H() : 0; }
 
-	private void buttons(DrawContext ctx, int cx, int cy, int col) {
+	private void buttons(GuiGraphics ctx, int cx, int cy, int col) {
 		boolean flash = System.currentTimeMillis() - pressedAt < 180;
 		for (int i = 0; i < 3; i++) {
 			int bx = cx + (i - 1) * 22;
@@ -158,7 +157,7 @@ public final class MediaHud extends HudModule {
 	private static String time(long ms) { long s = Math.max(0, ms) / 1000; return s / 60 + ":" + String.format("%02d", s % 60); }
 
 	@Override
-	public void draw(DrawContext ctx, MinecraftClient mc, boolean preview) {
+	public void draw(GuiGraphics ctx, Minecraft mc, boolean preview) {
 		if (!visible(preview)) return;
 		boolean sample = !have || title.isEmpty();
 		String t = sample ? "Song title" : title, a = sample ? "Artist" : artist;
@@ -166,18 +165,18 @@ public final class MediaHud extends HudModule {
 		long p = sample ? 74_000 : pos + (playing ? System.currentTimeMillis() - at : 0);
 		if (d > 0) p = Math.min(p, d);
 		var s = state();
-		var tr = mc.textRenderer;
+		var tr = mc.font;
 		int W = W(), H = H();
 		if (s.background) Ui.round(ctx, 0, 0, W, H, 5, 0x88000000);
 		boolean cov = on(COVER_ON);
 		int x = cov ? 4 + C + 6 : 6;
 		if (cov) {
-			if (hasCover && !sample) ctx.drawTexture(RenderPipelines.GUI_TEXTURED, TEX, 4, 4, 0, 0, C, C, C, C, C, C);
+			if (hasCover && !sample) ctx.blit(RenderPipelines.GUI_TEXTURED, TEX, 4, 4, 0, 0, C, C, C, C, C, C);
 			else Ui.round(ctx, 4, 4, 4 + C, 4 + C, 3, 0x33FFFFFF);
 		}
 		int room = W - x - 5;
-		ctx.drawText(tr, tr.trimToWidth(t, room), x, 7, s.color, s.shadow);
-		if (on(ARTIST)) ctx.drawText(tr, tr.trimToWidth(a, room), x, 18, Ui.alpha(s.color, 0.6f), s.shadow);
+		ctx.drawString(tr, tr.plainSubstrByWidth(t, room), x, 7, s.color, s.shadow);
+		if (on(ARTIST)) ctx.drawString(tr, tr.plainSubstrByWidth(a, room), x, 18, Ui.alpha(s.color, 0.6f), s.shadow);
 		int by = on(BUTTONS) ? 30 : 33, bw = room;
 		if (on(PROGRESS)) {
 			ctx.fill(x, by, x + bw, by + 2, 0x40FFFFFF);
@@ -190,13 +189,13 @@ public final class MediaHud extends HudModule {
 			ctx.fill(4 + C / 2 + 2, 4 + C / 2 - 6, 4 + C / 2 + 5, 4 + C / 2 + 6, 0xDDFFFFFF);
 		}
 		if (d > 0 && on(TIMES)) {
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(x, by + 4);
-			ctx.getMatrices().scale(0.6f, 0.6f);
-			ctx.drawText(tr, time(p), 0, 0, Ui.alpha(s.color, 0.6f), false);
+			ctx.pose().pushMatrix();
+			ctx.pose().translate(x, by + 4);
+			ctx.pose().scale(0.6f, 0.6f);
+			ctx.drawString(tr, time(p), 0, 0, Ui.alpha(s.color, 0.6f), false);
 			String e = time(d);
-			ctx.drawText(tr, e, Math.round(bw / 0.6f) - tr.getWidth(e), 0, Ui.alpha(s.color, 0.6f), false);
-			ctx.getMatrices().popMatrix();
+			ctx.drawString(tr, e, Math.round(bw / 0.6f) - tr.width(e), 0, Ui.alpha(s.color, 0.6f), false);
+			ctx.pose().popMatrix();
 		}
 	}
 }

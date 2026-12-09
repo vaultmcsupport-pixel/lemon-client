@@ -1,12 +1,6 @@
 package net.lemonclient.mod.ui;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -14,6 +8,11 @@ import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 
 /**
  * A real soft glow behind a line of text. Minecraft samples glyphs with nearest filtering, so
@@ -59,11 +58,11 @@ public final class GlowText {
 	 * Draws the glow for text whose capitals are vertically centred on cy, horizontally centred on
 	 * cx, at px pixels. Coordinates are screen pixels (inside Paint.begin).
 	 */
-	public static void draw(DrawContext ctx, String file, String text, float cx, float cy, int px, float spread, int color, float alpha) {
+	public static void draw(GuiGraphics ctx, String file, String text, float cx, float cy, int px, float spread, int color, float alpha) {
 		if (alpha < 0.02f || text.isBlank()) return;
 		Glow g = get(file, text, px, spread);
 		if (g == null) return;
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, g.id, Math.round(cx) - g.ox, Math.round(cy) - g.oy, 0, 0, g.w, g.h, g.w, g.h, Ui.alpha(color, alpha));
+		ctx.blit(RenderPipelines.GUI_TEXTURED, g.id, Math.round(cx) - g.ox, Math.round(cy) - g.oy, 0, 0, g.w, g.h, g.w, g.h, Ui.alpha(color, alpha));
 	}
 
 	private static Glow get(String file, String text, int px, float spread) {
@@ -81,7 +80,7 @@ public final class GlowText {
 				var it = CACHE.entrySet().iterator();
 				Glow old = it.next().getValue();
 				it.remove();
-				MinecraftClient.getInstance().getTextureManager().destroyTexture(old.id);
+				Minecraft.getInstance().getTextureManager().release(old.id);
 			}
 		}
 		return g;
@@ -116,10 +115,10 @@ public final class GlowText {
 		NativeImage out = new NativeImage(w, h, true);
 		for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
 			int v = Math.min(255, Math.round(a[y * w + x] * 1.8f));
-			out.setColorArgb(x, y, (v << 24) | 0xFFFFFF);
+			out.setPixel(x, y, (v << 24) | 0xFFFFFF);
 		}
-		Identifier id = Identifier.of("lemonclient", "gen/glow_" + (serial++));
-		MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(id::toString, out));
+		Identifier id = Identifier.fromNamespaceAndPath("lemonclient", "gen/glow_" + (serial++));
+		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, out));
 		// anchor: horizontal centre of the text, vertical centre of the capitals
 		int ox = margin + tw / 2;
 		int oy = baseline - Math.round(0.7275f * px / 2f);

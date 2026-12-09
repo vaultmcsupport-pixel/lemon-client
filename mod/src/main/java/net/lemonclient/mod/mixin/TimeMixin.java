@@ -7,9 +7,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Time changer: the sky and light follow the chosen time; the server's time is untouched. */
-@Mixin(targets = "net.minecraft.client.world.ClientWorld$Properties")
+@Mixin(targets = "net.minecraft.client.multiplayer.ClientLevel$ClientLevelData")
 public abstract class TimeMixin {
-	@Inject(method = "getTimeOfDay", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "getDayTime", at = @At("HEAD"), cancellable = true)
 	private void lemon$time(CallbackInfoReturnable<Long> cir) {
 		if (Tweaks.TIME == null) return;
 		long t = Tweaks.TIME.timeOfDay();

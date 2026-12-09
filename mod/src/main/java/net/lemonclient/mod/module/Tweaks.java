@@ -1,11 +1,10 @@
 package net.lemonclient.mod.module;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
-
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
 
 /** Small feature modules: FOV, fog, time, colours, glint, hitboxes, snaplook, nick hider, TNT timer. */
 public final class Tweaks {
@@ -54,13 +53,13 @@ public final class Tweaks {
 		@Override public String display(Setting s, float v) { return s == DEFAULT ? Math.round(v) + "°" : super.display(s, v); }
 
 		/** Replaces vanilla's speed and bow multiplier. */
-		public float multiplier(net.minecraft.client.network.AbstractClientPlayerEntity p, boolean firstPerson, float scale) {
+		public float multiplier(net.minecraft.client.player.AbstractClientPlayer p, boolean firstPerson, float scale) {
 			if (on(STATIC)) return 1;
 			float f = 1;
 			if (p.getAbilities().flying && on(FLY)) f *= 1 + 0.1f * value(FLY_AMT) / 100f;
-			float walk = p.getAbilities().getWalkSpeed();
+			float walk = p.getAbilities().getWalkingSpeed();
 			if (walk != 0) {
-				float h = (float) p.getAttributeValue(net.minecraft.entity.attribute.EntityAttributes.MOVEMENT_SPEED) / walk;
+				float h = (float) p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED) / walk;
 				// sprinting adds 30% to speed; the rest is from effects
 				float sprint = p.isSprinting() ? 1.3f : 1f, rest = h / sprint;
 				float sf = on(SPRINT) ? 1 + (sprint - 1) * value(SPRINT_AMT) / 100f : 1;
@@ -68,12 +67,12 @@ public final class Tweaks {
 				f *= (sf * ef + 1) / 2f;
 			}
 			if (p.isUsingItem()) {
-				if (p.getActiveItem().isOf(net.minecraft.item.Items.BOW) && on(AIM)) {
-					float h = Math.min(p.getItemUseTime() / 20f, 1f);
+				if (p.getUseItem().is(net.minecraft.world.item.Items.BOW) && on(AIM)) {
+					float h = Math.min(p.getTicksUsingItem() / 20f, 1f);
 					f *= 1 - h * h * 0.15f * value(AIM_AMT) / 100f;
-				} else if (firstPerson && p.isUsingSpyglass()) return 0.1f;
+				} else if (firstPerson && p.isScoping()) return 0.1f;
 			}
-			return net.minecraft.util.math.MathHelper.lerp(scale, 1, f);
+			return net.minecraft.util.Mth.lerp(scale, 1, f);
 		}
 	}
 
@@ -181,14 +180,14 @@ public final class Tweaks {
 		@Override public List<Setting> settings() {
 			return List.of(ALWAYS, EYE, LOOK, TARGET_ON, COLOR, TARGET, EYE_COLOR, WIDTH, FILL, MAX_ON, MAX, PLAYERS, SELF, MONSTERS, PASSIVE, ITEMS, XP, PROJECTILES, FRAMES, OTHER);
 		}
-		public boolean shows(net.minecraft.entity.Entity e) {
-			if (e instanceof net.minecraft.entity.player.PlayerEntity) return on(PLAYERS);
-			if (e instanceof net.minecraft.entity.mob.Monster) return on(MONSTERS);
-			if (e instanceof net.minecraft.entity.ItemEntity) return on(ITEMS);
-			if (e instanceof net.minecraft.entity.ExperienceOrbEntity) return on(XP);
-			if (e instanceof net.minecraft.entity.projectile.ProjectileEntity) return on(PROJECTILES);
-			if (e instanceof net.minecraft.entity.decoration.ItemFrameEntity) return on(FRAMES);
-			if (e instanceof net.minecraft.entity.LivingEntity) return on(PASSIVE);
+		public boolean shows(net.minecraft.world.entity.Entity e) {
+			if (e instanceof net.minecraft.world.entity.player.Player) return on(PLAYERS);
+			if (e instanceof net.minecraft.world.entity.monster.Enemy) return on(MONSTERS);
+			if (e instanceof net.minecraft.world.entity.item.ItemEntity) return on(ITEMS);
+			if (e instanceof net.minecraft.world.entity.ExperienceOrb) return on(XP);
+			if (e instanceof net.minecraft.world.entity.projectile.Projectile) return on(PROJECTILES);
+			if (e instanceof net.minecraft.world.entity.decoration.ItemFrame) return on(FRAMES);
+			if (e instanceof net.minecraft.world.entity.LivingEntity) return on(PASSIVE);
 			return on(OTHER);
 		}
 	}
@@ -202,44 +201,44 @@ public final class Tweaks {
 		Snaplook() { super("snaplook", "Snaplook", "Look at yourself while a key is held, then snap back", "eye", Category.UTILITY, false); }
 		@Override public List<Setting> settings() { return List.of(BACK, FRONT, SMOOTH, TOGGLE); }
 
-		private Perspective saved;
-		private Perspective active;
+		private CameraType saved;
+		private CameraType active;
 		private boolean backDown, frontDown;
 		private long switchedAt;
-		private Perspective lastSeen;
+		private CameraType lastSeen;
 
-		public void tick(MinecraftClient mc) {
-			if (!enabled() || mc.player == null || mc.currentScreen != null) { if (!enabled()) restore(mc); return; }
-			long win = mc.getWindow().getHandle();
+		public void tick(Minecraft mc) {
+			if (!enabled() || mc.player == null || mc.screen != null) { if (!enabled()) restore(mc); return; }
+			long win = mc.getWindow().handle();
 			boolean b = down(win, keyOf(BACK)), f = down(win, keyOf(FRONT));
 			if (on(TOGGLE)) {
-				if (b && !backDown) flip(mc, Perspective.THIRD_PERSON_BACK);
-				if (f && !frontDown) flip(mc, Perspective.THIRD_PERSON_FRONT);
+				if (b && !backDown) flip(mc, CameraType.THIRD_PERSON_BACK);
+				if (f && !frontDown) flip(mc, CameraType.THIRD_PERSON_FRONT);
 			} else {
-				Perspective want = f ? Perspective.THIRD_PERSON_FRONT : b ? Perspective.THIRD_PERSON_BACK : null;
-				if (want != null && active != want) { if (active == null) saved = mc.options.getPerspective(); active = want; mc.options.setPerspective(want); }
+				CameraType want = f ? CameraType.THIRD_PERSON_FRONT : b ? CameraType.THIRD_PERSON_BACK : null;
+				if (want != null && active != want) { if (active == null) saved = mc.options.getCameraType(); active = want; mc.options.setCameraType(want); }
 				else if (want == null && active != null) restore(mc);
 			}
 			backDown = b; frontDown = f;
 		}
 
-		private void flip(MinecraftClient mc, Perspective p) {
+		private void flip(Minecraft mc, CameraType p) {
 			if (active == p) { restore(mc); return; }
-			if (active == null) saved = mc.options.getPerspective();
-			active = p; mc.options.setPerspective(p);
+			if (active == null) saved = mc.options.getCameraType();
+			active = p; mc.options.setCameraType(p);
 		}
 
-		private void restore(MinecraftClient mc) {
-			if (active != null && saved != null) mc.options.setPerspective(saved);
+		private void restore(Minecraft mc) {
+			if (active != null && saved != null) mc.options.setCameraType(saved);
 			active = null; saved = null;
 		}
 
-		private static boolean down(long win, int key) { return key >= 0 && InputUtil.isKeyPressed(MinecraftClient.getInstance().getWindow(), key); }
+		private static boolean down(long win, int key) { return key >= 0 && InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key); }
 
 		/** 0..1 how far the third person camera has pulled back since switching, for a smooth move. */
 		public float pull() {
-			MinecraftClient mc = MinecraftClient.getInstance();
-			Perspective p = mc.options.getPerspective();
+			Minecraft mc = Minecraft.getInstance();
+			CameraType p = mc.options.getCameraType();
 			long now = System.currentTimeMillis();
 			if (p != lastSeen) { lastSeen = p; switchedAt = now; }
 			if (!enabled() || !on(SMOOTH)) return 1;
@@ -275,13 +274,13 @@ public final class Tweaks {
 			long now = System.currentTimeMillis();
 			if (now - builtAt < 1000) return;
 			builtAt = now;
-			MinecraftClient mc = MinecraftClient.getInstance();
+			Minecraft mc = Minecraft.getInstance();
 			java.util.List<String> n = new java.util.ArrayList<>(), r = new java.util.ArrayList<>();
-			String own = mc.getSession() == null ? null : mc.getSession().getUsername();
+			String own = mc.getUser() == null ? null : mc.getUser().getName();
 			if (on(HIDE_OWN) && own != null && own.length() > 1) { n.add(own); r.add(textOf(OWN_NAME)); }
-			if (on(HIDE_OTHERS) && mc.getNetworkHandler() != null) {
+			if (on(HIDE_OTHERS) && mc.getConnection() != null) {
 				int i = 1;
-				for (var e : mc.getNetworkHandler().getPlayerList()) {
+				for (var e : mc.getConnection().getOnlinePlayers()) {
 					String name = e.getProfile().name();
 					if (name == null || name.length() < 2 || name.equals(own)) continue;
 					n.add(name); r.add(textOf(PREFIX) + i++);
@@ -297,8 +296,8 @@ public final class Tweaks {
 
 		public boolean hideSkin(java.util.UUID id) {
 			if (!enabled()) return false;
-			MinecraftClient mc = MinecraftClient.getInstance();
-			boolean self = mc.player != null && mc.player.getUuid().equals(id);
+			Minecraft mc = Minecraft.getInstance();
+			boolean self = mc.player != null && mc.player.getUUID().equals(id);
 			return self ? on(HIDE_SKIN) : on(HIDE_OTHER_SKINS);
 		}
 	}

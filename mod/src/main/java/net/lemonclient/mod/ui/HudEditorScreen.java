@@ -3,11 +3,11 @@ package net.lemonclient.mod.ui;
 import net.lemonclient.mod.Config;
 import net.lemonclient.mod.module.HudModule;
 import net.lemonclient.mod.module.Modules;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 
 /**
  * Drag enabled HUD modules around and snap them to the edges and centre lines. Drag the corner
@@ -23,19 +23,19 @@ public class HudEditorScreen extends Screen {
 	private int guideX = -1, guideY = -1; // lines to other modules while snapping
 
 	public HudEditorScreen(Screen parent) {
-		super(Text.literal("Edit HUD"));
+		super(Component.literal("Edit HUD"));
 		this.parent = parent;
 	}
 
-	@Override public boolean shouldPause() { return false; }
+	@Override public boolean isPauseScreen() { return false; }
 
 	@Override
-	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		ctx.fill(0, 0, width, height, 0x55000000);
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		int accent = Config.get.accent | 0xFF000000;
 		if (dragging != null) {
 			if (snapX) ctx.fill(width / 2, 0, width / 2 + 1, height, Ui.alpha(accent, 0.6f));
@@ -46,7 +46,7 @@ public class HudEditorScreen extends Screen {
 		HudModule hovered = at(mouseX, mouseY);
 		for (HudModule m : Modules.HUD) {
 			if (!shown(m)) continue;
-			Modules.draw(ctx, client, m, width, height, true);
+			Modules.draw(ctx, minecraft, m, width, height, true);
 			int[] b = bounds(m);
 			boolean active = m == dragging || m == resizing, hov = m == hovered;
 			Ui.outline(ctx, b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2, 3, active ? accent : hov ? 0xCCFFFFFF : 0x55FFFFFF);
@@ -63,24 +63,24 @@ public class HudEditorScreen extends Screen {
 					ctx.fill(cx + CLOSE - i, cy + i, cx + CLOSE - i + 1, cy + i + 1, 0xFFFFFFFF);
 				}
 				String label = m.name + "  " + Math.round(Modules.scale(m) * 100) + "%";
-				int lw = textRenderer.getWidth(label), ly = b[1] - 14 < 0 ? b[3] + 4 : b[1] - 14;
+				int lw = font.width(label), ly = b[1] - 14 < 0 ? b[3] + 4 : b[1] - 14;
 				Ui.round(ctx, b[0] - 2, ly, b[0] + lw + 4, ly + 11, 3, 0xDD141416);
-				ctx.drawText(textRenderer, label, b[0] + 1, ly + 2, 0xFFEDEDED, false);
+				ctx.drawString(font, label, b[0] + 1, ly + 2, 0xFFEDEDED, false);
 			}
 		}
 		if (dragging != null || resizing != null) return;
 		String tip = "Drag to move. Drag the corner or scroll to resize. Right click for settings. Esc to go back";
-		int tw = textRenderer.getWidth(tip);
+		int tw = font.width(tip);
 		Ui.round(ctx, (width - tw) / 2 - 8, height - 28, (width + tw) / 2 + 8, height - 12, 5, 0xCC141416);
-		ctx.drawText(textRenderer, tip, (width - tw) / 2, height - 24, 0xFFEDEDED, false);
+		ctx.drawString(font, tip, (width - tw) / 2, height - 24, 0xFFEDEDED, false);
 	}
 
-	private boolean shown(HudModule m) { return m.enabled() && m.width(client, true) > 0 && m.height(client, true) > 0; }
+	private boolean shown(HudModule m) { return m.enabled() && m.width(minecraft, true) > 0 && m.height(minecraft, true) > 0; }
 
 	private int[] bounds(HudModule m) {
 		float sc = Modules.scale(m);
-		int w = Math.max(8, Math.round(m.width(client, true) * sc)), h = Math.max(8, Math.round(m.height(client, true) * sc));
-		float[] p = Modules.position(client, m, width, height, true);
+		int w = Math.max(8, Math.round(m.width(minecraft, true) * sc)), h = Math.max(8, Math.round(m.height(minecraft, true) * sc));
+		float[] p = Modules.position(minecraft, m, width, height, true);
 		int x = Math.round(p[0]), y = Math.round(p[1]);
 		return new int[] { x, y, x + w, y + h };
 	}
@@ -96,13 +96,13 @@ public class HudEditorScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		HudModule m = at(click.x(), click.y());
 		if (m == null) return super.mouseClicked(click, doubled);
 		int[] b = bounds(m);
 		if (click.button() == 1) {
 			Sfx.play(Sfx.OPEN);
-			client.setScreen(LemonMenuScreen.forModule(this, m.owner()));
+			minecraft.setScreen(LemonMenuScreen.forModule(this, m.owner()));
 			return true;
 		}
 		if (click.button() != 0) return true;
@@ -130,18 +130,18 @@ public class HudEditorScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseDragged(Click click, double dx, double dy) {
+	public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
 		if (resizing != null) {
 			int[] b = bounds(resizing);
 			float d = (float) Math.hypot(click.x() - b[0], click.y() - b[1]);
-			resizing.state().scale = MathHelper.clamp(Math.round(startScale * d / startDist * 20) / 20f, 0.5f, 3f);
+			resizing.state().scale = Mth.clamp(Math.round(startScale * d / startDist * 20) / 20f, 0.5f, 3f);
 			return true;
 		}
 		if (dragging == null) return super.mouseDragged(click, dx, dy);
 		int[] b = bounds(dragging);
 		int w = b[2] - b[0], h = b[3] - b[1];
-		double x = MathHelper.clamp(click.x() - offX, 0, width - w);
-		double y = MathHelper.clamp(click.y() - offY, 0, height - h);
+		double x = Mth.clamp(click.x() - offX, 0, width - w);
+		double y = Mth.clamp(click.y() - offY, 0, height - h);
 		snapX = Math.abs(x + w / 2.0 - width / 2.0) < SNAP; if (snapX) x = width / 2.0 - w / 2.0;
 		snapY = Math.abs(y + h / 2.0 - height / 2.0) < SNAP; if (snapY) y = height / 2.0 - h / 2.0;
 		if (x < SNAP) x = 0; if (x > width - w - SNAP) x = width - w;
@@ -157,15 +157,15 @@ public class HudEditorScreen extends Screen {
 			double[][] cy = { { ob[1], ob[1] }, { ob[3] - h, ob[3] }, { ob[3] + 3, ob[3] + 1 }, { ob[1] - h - 3, ob[1] - 1 }, { (ob[1] + ob[3]) / 2.0 - h / 2.0, (ob[1] + ob[3]) / 2 } };
 			for (double[] c : cy) { double d = Math.abs(y - c[0]); if (d < bestY) { bestY = d; sy = c[0]; guideY = (int) c[1]; } }
 		}
-		if (guideX >= 0 && !snapX) x = MathHelper.clamp(sx, 0, width - w); else guideX = -1;
-		if (guideY >= 0 && !snapY) y = MathHelper.clamp(sy, 0, height - h); else guideY = -1;
+		if (guideX >= 0 && !snapX) x = Mth.clamp(sx, 0, width - w); else guideX = -1;
+		if (guideY >= 0 && !snapY) y = Mth.clamp(sy, 0, height - h); else guideY = -1;
 		dragging.state().x = (float) (x / width);
 		dragging.state().y = (float) (y / height);
 		return true;
 	}
 
 	@Override
-	public boolean mouseReleased(Click click) {
+	public boolean mouseReleased(MouseButtonEvent click) {
 		if (dragging != null || resizing != null) { dragging = resizing = null; snapX = snapY = false; guideX = guideY = -1; Config.save(); return true; }
 		return super.mouseReleased(click);
 	}
@@ -175,11 +175,11 @@ public class HudEditorScreen extends Screen {
 		HudModule m = at(mx, my);
 		if (m == null) return false;
 		var s = m.state();
-		s.scale = MathHelper.clamp(Math.round((s.scale + (float) v * 0.1f) * 10) / 10f, 0.5f, 3f);
+		s.scale = Mth.clamp(Math.round((s.scale + (float) v * 0.1f) * 10) / 10f, 0.5f, 3f);
 		Config.save();
 		return true;
 	}
 
 	@Override
-	public void close() { Config.save(); client.setScreen(parent); }
+	public void onClose() { Config.save(); minecraft.setScreen(parent); }
 }

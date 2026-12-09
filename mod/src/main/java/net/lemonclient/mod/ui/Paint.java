@@ -1,19 +1,18 @@
 package net.lemonclient.mod.ui;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.StyleSpriteSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 
 /**
  * Draws Lemon screens at the monitor's real resolution, with nothing scaled:
@@ -23,7 +22,7 @@ import java.util.Map;
  * Sizes are given in design pixels and multiplied by u, which follows the window size.
  */
 public final class Paint {
-	public static final Identifier LOGO = Identifier.of("lemonclient", "textures/logo.png");
+	public static final Identifier LOGO = Identifier.fromNamespaceAndPath("lemonclient", "textures/logo.png");
 	private static final int MIN_PX = 9, MAX_PX = 36;
 
 	private static final Map<String, Integer> ICON = new HashMap<>();
@@ -46,36 +45,36 @@ public final class Paint {
 		for (String[] r : table) ICON.put(r[0], Integer.parseInt(r[1]));
 	}
 
-	public final DrawContext ctx;
-	public final TextRenderer tr;
+	public final GuiGraphics ctx;
+	public final Font tr;
 	public final float gs;   // Minecraft's GUI scale
 	public final float u;    // design pixel to screen pixel
 	public final int w, h;   // screen size in real pixels
 
-	private Paint(DrawContext ctx) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+	private Paint(GuiGraphics ctx) {
+		Minecraft mc = Minecraft.getInstance();
 		this.ctx = ctx;
-		this.tr = mc.textRenderer;
-		this.gs = (float) mc.getWindow().getScaleFactor();
-		this.w = mc.getWindow().getFramebufferWidth();
-		this.h = mc.getWindow().getFramebufferHeight();
+		this.tr = mc.font;
+		this.gs = (float) mc.getWindow().getGuiScale();
+		this.w = mc.getWindow().getWidth();
+		this.h = mc.getWindow().getHeight();
 		this.u = unit();
 	}
 
 	/** Design pixel to screen pixel for the current window, for code that has no Paint yet. */
 	public static float unit() {
-		var win = MinecraftClient.getInstance().getWindow();
-		return Math.max(0.75f, Math.min(1.8f, Math.min(win.getFramebufferHeight() / 1000f, win.getFramebufferWidth() / 1780f)));
+		var win = Minecraft.getInstance().getWindow();
+		return Math.max(0.75f, Math.min(1.8f, Math.min(win.getHeight() / 1000f, win.getWidth() / 1780f)));
 	}
 
-	public static Paint begin(DrawContext ctx) {
+	public static Paint begin(GuiGraphics ctx) {
 		Paint p = new Paint(ctx);
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().scale(1f / p.gs, 1f / p.gs);
+		ctx.pose().pushMatrix();
+		ctx.pose().scale(1f / p.gs, 1f / p.gs);
 		return p;
 	}
 
-	public void end() { ctx.getMatrices().popMatrix(); }
+	public void end() { ctx.pose().popMatrix(); }
 
 	/** Design pixels to screen pixels. */
 	public float d(float v) { return v * u; }
@@ -103,11 +102,11 @@ public final class Paint {
 				for (int sy = 0; sy < 4; sy++) for (int sx = 0; sx < 4; sx++) if (cov.in(x + (sx + 0.5) / 4, y + (sy + 0.5) / 4)) n++;
 				alpha = Math.round(n / 16f * 255f);
 			}
-			img.setColorArgb(x, y, (alpha << 24) | 0xFFFFFF);
+			img.setPixel(x, y, (alpha << 24) | 0xFFFFFF);
 		}
-		id = Identifier.of("lemonclient", "gen/" + key.replaceAll("[^a-z0-9_]", "_"));
+		id = Identifier.fromNamespaceAndPath("lemonclient", "gen/" + key.replaceAll("[^a-z0-9_]", "_"));
 		Identifier fid = id;
-		MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(fid::toString, img));
+		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(fid::toString, img));
 		TEX.put(key, id);
 		return id;
 	}
@@ -122,7 +121,7 @@ public final class Paint {
 
 	private void quad(Identifier tex, int x, int y, int u0, int v0, int qw, int qh, int tw, int th, int color) {
 		if (qw <= 0 || qh <= 0) return;
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, tex, x, y, u0, v0, qw, qh, tw, th, color);
+		ctx.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, u0, v0, qw, qh, tw, th, color);
 	}
 
 	// ---------- shapes ----------
@@ -215,11 +214,11 @@ public final class Paint {
 
 	public static final int FAMILY_MAX = 48;
 
-	public float widthPx(String family, String s, int px) { return tr.getWidth(styled(s, family, px)); }
+	public float widthPx(String family, String s, int px) { return tr.width(styled(s, family, px)); }
 
 	/** Text in a family at px pixels, capitals vertically centred on cy. */
 	public void textMidPx(String family, String s, float x, float cy, int px, int color) {
-		ctx.drawText(tr, styled(s, family, px), Math.round(x), Math.round(cy - 0.7275f * px / 2f - 7 + 0.7275f * px), color, false);
+		ctx.drawString(tr, styled(s, family, px), Math.round(x), Math.round(cy - 0.7275f * px / 2f - 7 + 0.7275f * px), color, false);
 	}
 
 	/** Cuts text to fit maxW at px pixels, with an ellipsis. */
@@ -236,13 +235,13 @@ public final class Paint {
 	/** The pixel size text of this design size is drawn at. */
 	public int pxOf(float size) { return px(size); }
 
-	private static MutableText styled(String s, String family, int px) {
-		return Text.literal(s).setStyle(Style.EMPTY.withFont(new StyleSpriteSource.Font(Identifier.of("lemonclient", family + "_" + px))));
+	private static MutableComponent styled(String s, String family, int px) {
+		return Component.literal(s).setStyle(Style.EMPTY.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("lemonclient", family + "_" + px))));
 	}
 
-	private MutableText t(String s, float size, boolean bold) { return styled(s, bold ? "ui_bold" : "ui", px(size)); }
+	private MutableComponent t(String s, float size, boolean bold) { return styled(s, bold ? "ui_bold" : "ui", px(size)); }
 
-	public float width(String s, float size, boolean bold) { return tr.getWidth(t(s, size, bold)); }
+	public float width(String s, float size, boolean bold) { return tr.width(t(s, size, bold)); }
 
 	/** Cap height in pixels for a design size. */
 	public float cap(float size) { return 0.7275f * px(size); }
@@ -252,9 +251,9 @@ public final class Paint {
 	 * the draw point and Inter's capitals are 0.7275 em tall.
 	 */
 	public float text(String s, float x, float y, float size, int color, boolean bold) {
-		MutableText m = t(s, size, bold);
-		ctx.drawText(tr, m, Math.round(x), Math.round(y - 7 + cap(size)), color, false);
-		return tr.getWidth(m);
+		MutableComponent m = t(s, size, bold);
+		ctx.drawString(tr, m, Math.round(x), Math.round(y - 7 + cap(size)), color, false);
+		return tr.width(m);
 	}
 
 	/** Text whose capital letters are vertically centred on cy. */
@@ -287,11 +286,11 @@ public final class Paint {
 		Integer cp = ICON.get(name);
 		if (cp == null) return;
 		int p = px(size);
-		MutableText m = styled(new String(Character.toChars(cp)), "icons", p);
-		int iw = tr.getWidth(m);
+		MutableComponent m = styled(new String(Character.toChars(cp)), "icons", p);
+		int iw = tr.width(m);
 		// the chevron's ink sits left of its advance box, so it looked off centre in round buttons
 		float nudge = name.equals("chevron-left") ? size * 0.19f : name.equals("chevron-right") ? -size * 0.19f : 0;
-		ctx.drawText(tr, m, Math.round(cx - iw / 2f + nudge), Math.round(cy - 7 + p / 2f + (nudge != 0 ? size * 0.06f : 0)), color, false);
+		ctx.drawString(tr, m, Math.round(cx - iw / 2f + nudge), Math.round(cy - 7 + p / 2f + (nudge != 0 ? size * 0.06f : 0)), color, false);
 	}
 
 	/** A mod's own icon from its jar, box-filtered to the exact size once. Returns false if it has none. */
@@ -310,21 +309,21 @@ public final class Paint {
 						int x0 = tx * sw / s, x1 = Math.max(x0 + 1, (tx + 1) * sw / s), y0 = ty * sh / s, y1 = Math.max(y0 + 1, (ty + 1) * sh / s);
 						long a = 0, r = 0, g = 0, b = 0; int n = 0;
 						for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) {
-							int c = src.getColorArgb(xx, yy), ca = c >>> 24;
+							int c = src.getPixel(xx, yy), ca = c >>> 24;
 							a += ca; r += ((c >> 16) & 255) * ca; g += ((c >> 8) & 255) * ca; b += (c & 255) * ca; n++;
 						}
 						int oa = (int) (a / n);
-						img.setColorArgb(tx, ty, a == 0 ? 0 : (oa << 24) | ((int) (r / a) << 16) | ((int) (g / a) << 8) | (int) (b / a));
+						img.setPixel(tx, ty, a == 0 ? 0 : (oa << 24) | ((int) (r / a) << 16) | ((int) (g / a) << 8) | (int) (b / a));
 					}
-					id = Identifier.of("lemonclient", "gen/mod_" + Integer.toHexString(modId.hashCode()) + "_" + s);
+					id = Identifier.fromNamespaceAndPath("lemonclient", "gen/mod_" + Integer.toHexString(modId.hashCode()) + "_" + s);
 					Identifier fid = id;
-					MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(fid::toString, img));
+					Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(fid::toString, img));
 				}
 			} catch (Throwable e) { id = null; }
 			TEX.put(key, id);
 		}
 		if (id == null) return false;
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, id, Math.round(x), Math.round(y), 0, 0, s, s, s, s);
+		ctx.blit(RenderPipelines.GUI_TEXTURED, id, Math.round(x), Math.round(y), 0, 0, s, s, s, s);
 		return true;
 	}
 
@@ -334,28 +333,28 @@ public final class Paint {
 		String key = "logo" + s;
 		Identifier id = TEX.get(key);
 		if (id == null) {
-			try (var in = MinecraftClient.getInstance().getResourceManager().open(LOGO); NativeImage src = NativeImage.read(in)) {
+			try (var in = Minecraft.getInstance().getResourceManager().open(LOGO); NativeImage src = NativeImage.read(in)) {
 				NativeImage img = new NativeImage(s, s, true);
 				int sw = src.getWidth(), sh = src.getHeight();
 				for (int ty = 0; ty < s; ty++) for (int tx = 0; tx < s; tx++) {
 					int x0 = tx * sw / s, x1 = Math.max(x0 + 1, (tx + 1) * sw / s), y0 = ty * sh / s, y1 = Math.max(y0 + 1, (ty + 1) * sh / s);
 					long a = 0, r = 0, g = 0, b = 0; int n = 0;
 					for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) {
-						int c = src.getColorArgb(xx, yy), ca = c >>> 24;
+						int c = src.getPixel(xx, yy), ca = c >>> 24;
 						a += ca; r += ((c >> 16) & 255) * ca; g += ((c >> 8) & 255) * ca; b += (c & 255) * ca; n++;
 					}
 					int oa = (int) (a / n);
 					int col = a == 0 ? 0 : (oa << 24) | ((int) (r / a) << 16) | ((int) (g / a) << 8) | (int) (b / a);
-					img.setColorArgb(tx, ty, col);
+					img.setPixel(tx, ty, col);
 				}
-				id = Identifier.of("lemonclient", "gen/logo_" + s);
+				id = Identifier.fromNamespaceAndPath("lemonclient", "gen/logo_" + s);
 				Identifier fid = id;
-				MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(fid::toString, img));
+				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(fid::toString, img));
 			} catch (Exception e) {
 				id = LOGO;
 			}
 			TEX.put(key, id);
 		}
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, id, Math.round(x), Math.round(y), 0, 0, s, s, s, s);
+		ctx.blit(RenderPipelines.GUI_TEXTURED, id, Math.round(x), Math.round(y), 0, 0, s, s, s, s);
 	}
 }

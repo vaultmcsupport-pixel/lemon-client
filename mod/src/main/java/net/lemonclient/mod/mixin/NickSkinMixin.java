@@ -1,21 +1,21 @@
 package net.lemonclient.mod.mixin;
 
 import net.lemonclient.mod.module.Tweaks;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.util.DefaultSkinHelper;
-import net.minecraft.entity.player.SkinTextures;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.world.entity.player.PlayerSkin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Nick hider: hidden skins fall back to the default Steve or Alex style. */
-@Mixin(PlayerListEntry.class)
+@Mixin(PlayerInfo.class)
 public abstract class NickSkinMixin {
-	@Inject(method = "getSkinTextures", at = @At("RETURN"), cancellable = true)
-	private void lemon$skin(CallbackInfoReturnable<SkinTextures> cir) {
+	@Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
+	private void lemon$skin(CallbackInfoReturnable<PlayerSkin> cir) {
 		if (Tweaks.NICK == null) return;
-		var id = ((PlayerListEntry) (Object) this).getProfile().id();
-		if (Tweaks.NICK.hideSkin(id)) cir.setReturnValue(DefaultSkinHelper.getSkinTextures(id));
+		var id = ((PlayerInfo) (Object) this).getProfile().id();
+		if (Tweaks.NICK.hideSkin(id)) cir.setReturnValue(DefaultPlayerSkin.get(id));
 	}
 }

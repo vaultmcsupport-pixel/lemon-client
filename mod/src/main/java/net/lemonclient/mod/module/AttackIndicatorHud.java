@@ -2,17 +2,15 @@ package net.lemonclient.mod.module;
 
 import net.lemonclient.mod.Config;
 import net.lemonclient.mod.ui.Ui;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.math.MathHelper;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,19 +70,19 @@ public final class AttackIndicatorHud extends HudModule {
 	// Under the crosshair until moved.
 	@Override public float x(int sw) {
 		if (state().x >= 0) return super.x(sw);
-		return (sw - width(MinecraftClient.getInstance(), false) * state().scale) / 2f;
+		return (sw - width(Minecraft.getInstance(), false) * state().scale) / 2f;
 	}
 	@Override public float y(int sh) { return state().y >= 0 ? super.y(sh) : sh / 2f + 9; }
 
 	/** One timer: icon, progress 0..1, and whether a full bar means ready (cooldowns fill up). */
 	private record Row(ItemStack icon, float p) {}
 
-	private static String path(ItemStack s) { return Registries.ITEM.getId(s.getItem()).getPath(); }
+	private static String path(ItemStack s) { return BuiltInRegistries.ITEM.getKey(s.getItem()).getPath(); }
 
 	private boolean weaponOn(ItemStack s) {
 		String p = path(s);
-		if (s.isOf(Items.TRIDENT)) return on(TRIDENTS);
-		if (s.isOf(Items.MACE)) return on(MACE);
+		if (s.is(Items.TRIDENT)) return on(TRIDENTS);
+		if (s.is(Items.MACE)) return on(MACE);
 		if (p.endsWith("_sword")) return on(SWORDS);
 		if (p.endsWith("_axe") && !p.endsWith("_pickaxe")) return on(AXES);
 		if (p.endsWith("_spear")) return on(SPEARS);
@@ -94,40 +92,40 @@ public final class AttackIndicatorHud extends HudModule {
 		return on(OTHER);
 	}
 
-	private List<Row> rows(MinecraftClient mc, boolean preview, float td) {
+	private List<Row> rows(Minecraft mc, boolean preview, float td) {
 		List<Row> out = new ArrayList<>();
 		var pl = mc.player;
 		if (pl == null) {
 			if (preview) { out.add(new Row(new ItemStack(Items.DIAMOND_SWORD), 0.65f)); out.add(new Row(new ItemStack(Items.ENDER_PEARL), 0.3f)); }
 			return out;
 		}
-		ItemStack main = pl.getMainHandStack();
-		float atk = pl.getAttackCooldownProgress(td);
+		ItemStack main = pl.getMainHandItem();
+		float atk = pl.getAttackStrengthScale(td);
 		if (weaponOn(main) && (atk < 1 || on(ALWAYS))) out.add(new Row(main.isEmpty() ? new ItemStack(Items.IRON_SWORD) : main, atk));
-		var cd = pl.getItemCooldownManager();
+		var cd = pl.getCooldowns();
 		cooldown(out, cd, PEARL, Items.ENDER_PEARL, td);
 		cooldown(out, cd, CHORUS, Items.CHORUS_FRUIT, td);
 		cooldown(out, cd, WIND, Items.WIND_CHARGE, td);
 		cooldown(out, cd, SHIELD, Items.SHIELD, td);
 		if (pl.isUsingItem()) {
-			ItemStack use = pl.getActiveItem();
-			int used = pl.getItemUseTime();
-			if (on(BOWS) && use.isOf(Items.BOW)) out.add(new Row(use, Math.min(1, used / 20f)));
-			else if (on(BOWS) && use.isOf(Items.CROSSBOW)) out.add(new Row(use, Math.min(1, used / (float) Math.max(1, net.minecraft.item.CrossbowItem.getPullTime(use, pl)))));
-			else if (on(EAT) && use.getMaxUseTime(pl) > 0 && use.getMaxUseTime(pl) < 200) out.add(new Row(use, Math.min(1, used / (float) use.getMaxUseTime(pl))));
+			ItemStack use = pl.getUseItem();
+			int used = pl.getTicksUsingItem();
+			if (on(BOWS) && use.is(Items.BOW)) out.add(new Row(use, Math.min(1, used / 20f)));
+			else if (on(BOWS) && use.is(Items.CROSSBOW)) out.add(new Row(use, Math.min(1, used / (float) Math.max(1, net.minecraft.world.item.CrossbowItem.getChargeDuration(use, pl)))));
+			else if (on(EAT) && use.getUseDuration(pl) > 0 && use.getUseDuration(pl) < 200) out.add(new Row(use, Math.min(1, used / (float) use.getUseDuration(pl))));
 		}
 		if (on(SLEEP) && pl.isSleeping()) out.add(new Row(new ItemStack(Items.RED_BED), Math.min(1, pl.getSleepTimer() / 100f)));
-		if (on(BREAK) && mc.interactionManager != null && mc.interactionManager.isBreakingBlock()) {
-			float b = ((net.lemonclient.mod.mixin.InteractionManagerAccessor) mc.interactionManager).lemon$progress();
+		if (on(BREAK) && mc.gameMode != null && mc.gameMode.isDestroying()) {
+			float b = ((net.lemonclient.mod.mixin.InteractionManagerAccessor) mc.gameMode).lemon$progress();
 			if (b > 0) out.add(new Row(main.isEmpty() ? new ItemStack(Items.IRON_PICKAXE) : main, b));
 		}
 		return out;
 	}
 
-	private void cooldown(List<Row> out, net.minecraft.entity.player.ItemCooldownManager cd, Setting s, net.minecraft.item.Item item, float td) {
+	private void cooldown(List<Row> out, net.minecraft.world.item.ItemCooldowns cd, Setting s, net.minecraft.world.item.Item item, float td) {
 		if (!on(s)) return;
 		ItemStack st = new ItemStack(item);
-		if (cd.isCoolingDown(st)) out.add(new Row(st, 1 - cd.getCooldownProgress(st, td)));
+		if (cd.isOnCooldown(st)) out.add(new Row(st, 1 - cd.getCooldownPercent(st, td)));
 	}
 
 	private int cell() {
@@ -135,11 +133,11 @@ public final class AttackIndicatorHud extends HudModule {
 	}
 	private int cellH() { return choice(MODE) == 0 && !on(ICON) ? 6 : 18; }
 
-	@Override public int width(MinecraftClient mc, boolean preview) {
+	@Override public int width(Minecraft mc, boolean preview) {
 		int n = Math.max(1, rows(mc, preview, 0).size());
 		return on(HORIZONTAL) || choice(MODE) != 0 ? n * (cell() + 3) + 1 : cell() + 4;
 	}
-	@Override public int height(MinecraftClient mc, boolean preview) {
+	@Override public int height(Minecraft mc, boolean preview) {
 		int n = Math.max(1, rows(mc, preview, 0).size());
 		return on(HORIZONTAL) || choice(MODE) != 0 ? cellH() + 2 : n * (cellH() + 2) + 2;
 	}
@@ -147,31 +145,31 @@ public final class AttackIndicatorHud extends HudModule {
 	private boolean wasReady = true, wasCustom = true;
 
 	/** Called each tick: the cooldown sounds when something becomes ready. */
-	public void tick(MinecraftClient mc) {
+	public void tick(Minecraft mc) {
 		if (!enabled() || mc.player == null) return;
-		boolean ready = mc.player.getAttackCooldownProgress(0) >= 1;
-		if (ready && !wasReady && weaponOn(mc.player.getMainHandStack())) sound(mc, choice(SOUND));
+		boolean ready = mc.player.getAttackStrengthScale(0) >= 1;
+		if (ready && !wasReady && weaponOn(mc.player.getMainHandItem())) sound(mc, choice(SOUND));
 		wasReady = ready;
-		var cd = mc.player.getItemCooldownManager();
-		boolean any = cd.isCoolingDown(new ItemStack(Items.ENDER_PEARL)) || cd.isCoolingDown(new ItemStack(Items.CHORUS_FRUIT)) || cd.isCoolingDown(new ItemStack(Items.WIND_CHARGE)) || cd.isCoolingDown(new ItemStack(Items.SHIELD));
+		var cd = mc.player.getCooldowns();
+		boolean any = cd.isOnCooldown(new ItemStack(Items.ENDER_PEARL)) || cd.isOnCooldown(new ItemStack(Items.CHORUS_FRUIT)) || cd.isOnCooldown(new ItemStack(Items.WIND_CHARGE)) || cd.isOnCooldown(new ItemStack(Items.SHIELD));
 		if (!any && !wasCustom) sound(mc, choice(CUSTOM_SOUND));
 		wasCustom = !any;
 	}
 
-	private static void sound(MinecraftClient mc, int which) {
+	private static void sound(Minecraft mc, int which) {
 		SoundEvent e = switch (which) {
-			case 1 -> SoundEvents.BLOCK_NOTE_BLOCK_BELL.value();
+			case 1 -> SoundEvents.NOTE_BLOCK_BELL.value();
 			case 2 -> SoundEvents.UI_BUTTON_CLICK.value();
-			case 3 -> SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
-			case 4 -> SoundEvents.BLOCK_NOTE_BLOCK_PLING.value();
+			case 3 -> SoundEvents.EXPERIENCE_ORB_PICKUP;
+			case 4 -> SoundEvents.NOTE_BLOCK_PLING.value();
 			default -> null;
 		};
-		if (e != null) mc.getSoundManager().play(PositionedSoundInstance.ui(e, 1.4f, 0.5f));
+		if (e != null) mc.getSoundManager().play(SimpleSoundInstance.forUI(e, 1.4f, 0.5f));
 	}
 
 	@Override
-	public void draw(DrawContext ctx, MinecraftClient mc, boolean preview) {
-		float td = mc.getRenderTickCounter().getTickProgress(true);
+	public void draw(GuiGraphics ctx, Minecraft mc, boolean preview) {
+		float td = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
 		List<Row> rows = rows(mc, preview, td);
 		if (rows.isEmpty()) return;
 		Config.ModuleState s = state();
@@ -179,13 +177,13 @@ public final class AttackIndicatorHud extends HudModule {
 		boolean horiz = on(HORIZONTAL) || mode != 0;
 		int x = 1, y = 1;
 		for (Row r : rows) {
-			float p = MathHelper.clamp(r.p, 0, 1);
+			float p = Mth.clamp(r.p, 0, 1);
 			int col = on(DYNAMIC) ? Ui.mix(0xFFFF5A52, 0xFF5BE37D, p) : s.color | 0xFF000000;
 			boolean ready = p >= 1 && on(READY);
 			if (ready) col = Ui.mix(col, 0xFFFFFFFF, 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 90.0));
 			if (on(BG)) Ui.round(ctx, x - 1, y - 1, x + cw + 1, y + ch + 1, 3, 0x66000000);
 			int ix = x;
-			if (on(ICON) && mode != 1) { ctx.drawItem(r.icon, x, y + (ch - 16) / 2); ix += 18; }
+			if (on(ICON) && mode != 1) { ctx.renderItem(r.icon, x, y + (ch - 16) / 2); ix += 18; }
 			switch (mode) {
 				case 0 -> {
 					int bw = cw - (ix - x), by = y + ch / 2 - 1;
@@ -197,19 +195,19 @@ public final class AttackIndicatorHud extends HudModule {
 					ring(ctx, cx, cy, 7, 0x66000000, 1f);
 					ring(ctx, cx, cy, 7, col, p);
 					if (on(ICON)) {
-						var m = ctx.getMatrices(); m.pushMatrix(); m.translate(cx - 4, cy - 4); m.scale(0.5f, 0.5f);
-						ctx.drawItem(r.icon, 0, 0); m.popMatrix();
+						var m = ctx.pose(); m.pushMatrix(); m.translate(cx - 4, cy - 4); m.scale(0.5f, 0.5f);
+						ctx.renderItem(r.icon, 0, 0); m.popMatrix();
 					}
 				}
-				case 2 -> ctx.drawText(mc.textRenderer, Math.round(p * 100) + "%", ix, y + (ch - 8) / 2 + 1, col, s.shadow);
-				default -> { if (!on(ICON)) ctx.drawItem(r.icon, x, y); ctx.fill(x, y + 16, x + Math.round(16 * p), y + 17, col); }
+				case 2 -> ctx.drawString(mc.font, Math.round(p * 100) + "%", ix, y + (ch - 8) / 2 + 1, col, s.shadow);
+				default -> { if (!on(ICON)) ctx.renderItem(r.icon, x, y); ctx.fill(x, y + 16, x + Math.round(16 * p), y + 17, col); }
 			}
 			if (horiz) x += cw + 3; else y += ch + 2;
 		}
 	}
 
 	/** A ring of small squares filled clockwise from the top to p. */
-	private static void ring(DrawContext ctx, int cx, int cy, int r, int col, float p) {
+	private static void ring(GuiGraphics ctx, int cx, int cy, int r, int col, float p) {
 		int n = 28;
 		for (int i = 0; i < Math.round(n * p); i++) {
 			double a = -Math.PI / 2 + i * Math.PI * 2 / n;

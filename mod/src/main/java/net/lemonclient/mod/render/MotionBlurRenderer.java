@@ -2,17 +2,17 @@ package net.lemonclient.mod.render;
 
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.lemonclient.mod.LemonClient;
 import net.lemonclient.mod.mixin.PostEffectPassAccessor;
 import net.lemonclient.mod.mixin.PostEffectProcessorAccessor;
 import net.lemonclient.mod.module.MotionBlur;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.PostEffectProcessor;
-import net.minecraft.client.render.DefaultFramebufferSet;
-import net.minecraft.client.util.memory.ObjectAllocator;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelTargetBundle;
+import net.minecraft.client.renderer.PostChain;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.lwjgl.system.MemoryStack;
 
@@ -29,7 +29,7 @@ public final class MotionBlurRenderer {
 	private static final String BLOCK = "LemonBlur";
 	private static final int SIZE = 16;
 
-	private static PostEffectProcessor swappedFor;
+	private static PostChain swappedFor;
 	private static GpuBuffer buffer;
 	private static boolean failed, fresh;
 	private static long lastNs;
@@ -37,10 +37,10 @@ public final class MotionBlurRenderer {
 	private MotionBlurRenderer() {}
 
 	/** Called at the start of WorldRenderer.render: one blend per world frame. */
-	public static void capture(Matrix4f positionMatrix, Matrix4f projectionMatrix, Vec3d cameraPos) { fresh = true; }
+	public static void capture(Matrix4f positionMatrix, Matrix4f projectionMatrix, Vec3 cameraPos) { fresh = true; }
 
 	/** Called right after the world is drawn, before the hand. */
-	public static void apply(MinecraftClient mc, ObjectAllocator pool) {
+	public static void apply(Minecraft mc, GraphicsResourceAllocator pool) {
 		if (!MotionBlur.on() || failed || shaderPackActive()) { lastNs = 0; return; }
 		if (!fresh) return;
 		fresh = false;
@@ -52,14 +52,14 @@ public final class MotionBlurRenderer {
 		float keep60 = 0.35f + 0.55f * s;
 		float blend = dt > 0.25f ? 0 : (float) Math.pow(keep60, dt * 60); // a pause or hitch starts clean
 		try {
-			PostEffectProcessor effect = mc.getShaderLoader().loadPostEffect(EFFECT, DefaultFramebufferSet.MAIN_ONLY);
+			PostChain effect = mc.getShaderManager().getPostChain(EFFECT, LevelTargetBundle.MAIN_TARGETS);
 			if (effect == null) return;
 			if (effect != swappedFor) takeBuffer(effect);
 			try (MemoryStack stack = MemoryStack.stackPush()) {
 				var data = Std140Builder.onStack(stack, SIZE).putFloat(blend).get();
 				RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), data);
 			}
-			effect.render(mc.getFramebuffer(), pool);
+			effect.process(mc.getMainRenderTarget(), pool);
 		} catch (Throwable t) {
 			failed = true; // never take the game down over an effect
 			LemonClient.LOG.error("Motion blur turned off after an error", t);
@@ -67,7 +67,7 @@ public final class MotionBlurRenderer {
 	}
 
 	// Vanilla makes post-effect uniform buffers read-only; swap ours in once so it can change every frame.
-	private static void takeBuffer(PostEffectProcessor effect) {
+	private static void takeBuffer(PostChain effect) {
 		var pass = ((PostEffectProcessorAccessor) effect).lemon$passes().get(0);
 		Map<String, GpuBuffer> map = ((PostEffectPassAccessor) pass).lemon$uniformBuffers();
 		GpuBuffer old = map.get(BLOCK);
