@@ -155,7 +155,8 @@
               <button class="tab" role="tab" data-type="modpack">Modpacks</button>
             </div>
             <div class="browse-filters">
-              <input type="text" id="b-query" placeholder="Search Modrinth" aria-label="Search Modrinth" />
+              <select id="b-source" aria-label="Source"><option value="modrinth">Modrinth</option><option value="curseforge">CurseForge</option></select>
+              <input type="text" id="b-query" placeholder="Search Modrinth" aria-label="Search" />
               <select id="b-sort" aria-label="Sort by">
                 <option value="downloads">Downloads</option>
                 <option value="follows">Follows</option>
@@ -277,6 +278,8 @@
               <button class="btn-2" id="open-app">Open</button></div>
             <div class="srow"><svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" /></svg><div><b>Downloads at once</b><p>More is faster on a good connection. Lower it if downloads fail</p></div>
               <div class="slider"><input type="range" id="dl" min="1" max="16" step="1" /><output id="dl-v" class="mono"></output></div></div>
+            <div class="srow"><svg viewBox="0 0 16 16"><circle cx="5.5" cy="10.5" r="3" /><path d="m7.6 8.4 5.9-5.9M11 5l1.5 1.5" /></svg><div><b>CurseForge API key</b><p id="cf-p">Lets Browse search CurseForge. Get a free key at console.curseforge.com</p></div>
+              <div class="btns"><input type="password" id="cf-key" class="text-in" placeholder="Paste key" autocomplete="off" spellcheck="false" aria-label="CurseForge API key" /><button class="btn-2" id="cf-save">Save</button></div></div>
             <div class="srow"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9" /></svg><div><b>Free up space</b><p id="clean-p">Checking…</p></div>
               <button class="btn-2" id="clean">Clear</button></div>
           </div>

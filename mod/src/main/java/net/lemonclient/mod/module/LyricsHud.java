@@ -257,7 +257,7 @@ final class LyricsHud extends HudModule {
 			if (i >= 0 && i + 1 < times.length) progress = Math.max(0, Math.min(1, (t - times[i]) / (float) Math.max(1, times[i + 1] - times[i])));
 			if (i >= 0 && i < texts.length && !texts[i].isBlank()) fill = wordFill(i, t);
 		} else { line = entries[0]; sub = entries.length > 1 ? entries[1] : ""; }
-		if (!line.equals(isLine)) { isPrev = isLine; isLine = line; isAt = now; }
+		if (!line.equals(isLine)) { isPrev = isLine; isLine = line; isAt = now; isScroll = 0; }
 		isSub = sub;
 
 		Config.ModuleState s = state();
@@ -300,26 +300,58 @@ final class LyricsHud extends HudModule {
 		float lineCy = sub.isEmpty() ? y + h / 2f : y + h * 0.40f;
 		float slide = 10 * u;
 		int col = s.color | 0xFF000000;
+		// Long lines are never cut: they slide sideways so the word being sung stays in view.
+		float fullW = p.widthPx(FAMILY, line, big);
+		boolean scroll = fullW > textW;
+		String cut = scroll ? line : p.fitPx(FAMILY, shown, textW, big);
+		float space0 = p.widthPx(FAMILY, " ", big);
+		if (scroll) {
+			float target;
+			if (fill != null) {
+				String[] ws = line.trim().split("\\s+");
+				float end = 0, acc = 0;
+				for (int j = 0; j < ws.length; j++) {
+					float ww = p.widthPx(FAMILY, ws[j], big);
+					float f = j < fill.length ? fill[j] : 0;
+					if (f > 0) end = acc + ww;
+					acc += ww + space0;
+				}
+				target = end - textW + 28 * u;
+			} else target = (fullW - textW) * Math.max(0, Math.min(1, (progress - 0.15f) / 0.6f));
+			target = Math.max(0, Math.min(fullW - textW, target));
+			isScroll += (target - isScroll) * Math.min(1, dt * 7);
+		} else isScroll = 0;
 		if (k < 1 && !isPrev.isEmpty()) {
-			String old = p.fitPx(FAMILY, isPrev, textW, big);
-			p.textMidPx(FAMILY, old, tx, lineCy - slide * k, big, Ui.alpha(col, (1 - k) * (1 - k) * dim));
+			p.textMidPx(FAMILY, p.fitPx(FAMILY, isPrev, textW, big), tx, lineCy - slide * k, big, Ui.alpha(col, (1 - k) * (1 - k) * dim));
 		}
-		String cut = p.fitPx(FAMILY, shown, textW, big);
 		float ly = lineCy + slide * (1 - k);
-		if (fill == null) {
-			if (s.shadow && k > 0.3f) GlowText.draw(p.ctx, FONT_FILE, shown, tx + p.widthPx(FAMILY, shown, big) / 2f, lineCy, big, 0.5f, accent, 0.16f * k * dim);
-			p.textMidPx(FAMILY, cut, tx, ly, big, Ui.alpha(col, k * dim));
+		float lx = tx - isScroll;
+		if (fill == null && scroll) {
+			// no word timing: same sliding, words fade at the edges instead of being cut
+			float wx = lx, edge = 14 * u;
+			for (String wd : cut.trim().split("\\s+")) {
+				float ww = p.widthPx(FAMILY, wd, big);
+				float vis = Math.min(Math.min(1, (wx - tx + edge) / edge), Math.min(1, (tx + textW + edge - (wx + ww)) / edge));
+				if (vis > 0.02f) p.textMidPx(FAMILY, wd, wx, ly, big, Ui.alpha(col, k * dim * vis));
+				wx += ww + space0;
+			}
+		} else if (fill == null) {
+			if (s.shadow && k > 0.3f && !scroll) GlowText.draw(p.ctx, FONT_FILE, shown, tx + p.widthPx(FAMILY, shown, big) / 2f, lineCy, big, 0.5f, accent, 0.16f * k * dim);
+			p.textMidPx(FAMILY, cut, lx, ly, big, Ui.alpha(col, k * dim));
 		} else {
 			// word by word: sung words are lit, the word being sung fills in and glows, the rest wait dimmed
 			String[] words = cut.trim().split("\\s+");
-			float wx = tx, space = p.widthPx(FAMILY, " ", big);
+			float wx = lx, space = space0;
 			for (int j = 0; j < words.length; j++) {
 				if (words[j].isEmpty()) continue;
 				float f = j < fill.length ? fill[j] : 0;
 				float ww = p.widthPx(FAMILY, words[j], big);
 				boolean singing = f > 0 && f < 1 || (f >= 1 && (j + 1 >= fill.length || fill[j + 1] <= 0));
 				if (s.shadow && singing && k > 0.3f) GlowText.draw(p.ctx, FONT_FILE, words[j], wx + ww / 2f, ly, big, 0.5f, accent, 0.28f * k * dim * Math.max(0.4f, f));
+				float edge = 14 * u, vis = Math.min(Math.min(1, (wx - tx + edge) / edge), Math.min(1, (tx + textW + edge - (wx + ww)) / edge));
+				if (vis <= 0.02f) { wx += ww + space; continue; }
 				int c = f >= 1 ? col : Ui.mix(0xFF5E5E66, col, f);
+				c = Ui.alpha(c, vis);
 				p.textMidPx(FAMILY, words[j], wx, ly - 1.5f * u * (singing ? (float) Math.sin(Math.PI * Math.min(1, f)) : 0), big, Ui.alpha(c, k * dim));
 				wx += ww + space;
 			}
@@ -336,6 +368,7 @@ final class LyricsHud extends HudModule {
 		p.end();
 	}
 
+	private float isScroll;
 	private static final float PX = 30;
 	private static final String FAMILY = "lyric", FONT_FILE = "plusjakarta-bold.ttf";
 

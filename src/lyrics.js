@@ -9,6 +9,7 @@ const readline = require('readline');
 const { spawn } = require('child_process');
 
 const FILE = 'lemonclient-nowplaying.json';
+const CMD = 'lemonclient-media-cmd'; // the mod writes toggle, next or prev here
 const COVER = 'lemonclient-cover.png';
 const API = 'https://lrclib.net/api';
 
@@ -53,7 +54,7 @@ class NowPlaying {
     this.dir = dir; this.enabled = enabled;
     // -EncodedCommand: the script lives inside the app archive, which PowerShell cannot open.
     const enc = Buffer.from(scriptText, 'utf16le').toString('base64');
-    this.proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    this.proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LEMON_MEDIA_CMD: path.join(dir, CMD) } });
     this.proc.on('error', e => this.log(`[lyrics] ${e.message}\n`));
     readline.createInterface({ input: this.proc.stdout }).on('line', line => this.onLine(line));
   }

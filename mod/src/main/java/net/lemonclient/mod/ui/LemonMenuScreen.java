@@ -323,6 +323,7 @@ public class LemonMenuScreen extends Screen {
 	}
 
 	private boolean visible(Module m) {
+		if (!m.listed()) return false;
 		if (filter != null && m.category != filter) return false;
 		return matches(m.name, m.description);
 	}
@@ -477,23 +478,23 @@ public class LemonMenuScreen extends Screen {
 				dir -> { s.scale = Math.max(0.5f, Math.min(2f, Math.round((s.scale + dir * 0.05f) * 20) / 20f)); Config.save(); });
 			y = r.swatches(y, "palette", "Text colour", SWATCHES, s.color, col -> s.color = col);
 			y = r.button(y, "move", "Position", "Drag it anywhere in the HUD editor", "Edit HUD", () -> client.setScreen(new HudEditorScreen(this)));
-			y = r.button(y, "refresh-ccw", "Reset", "Default position, size and colours", "Reset", () -> {
-				s.x = s.y = -1; s.scale = 1; s.background = true; s.shadow = true; s.color = 0xFFFFFFFF; Config.save();
-			});
 		}
+		y = r.button(y, "refresh-ccw", "Reset module", m.isHud() ? "Every setting, the position, size and colours" : "Every setting back to its default", "Reset", () -> { resetModule(m); snd(Sfx.BACK); });
 		y = r.end(y);
 		if (m instanceof HudModule hm) {
 			y += p.d(22);
 			p.text("Preview", cx, y, 13, c(MUTED), false);
 			y += p.d(24);
-			float pw = p.d(320), ph = p.d(130);
+			float pw = Math.min(cw, p.d(420)), ph = p.d(150);
 			p.panel(cx, y, pw, ph, p.d(12), c(0x30000000), c(LINE));
 			// the real HUD draws in GUI units; go back to them for the preview
 			p.end();
 			var ctx = p.ctx;
 			float g = p.gs;
 			int mw = hm.width(client, true), mh = hm.height(client, true);
+			// shrink to fit the box, so tall or wide modules never spill out of the preview
 			float sc = Modules.scale(hm);
+			if (mw > 0 && mh > 0) sc = Math.min(sc, Math.min((pw - p.d(24)) / g / mw, (ph - p.d(24)) / g / mh));
 			ctx.getMatrices().pushMatrix();
 			ctx.getMatrices().translate((cx + pw / 2) / g - mw * sc / 2, (y + ph / 2) / g - mh * sc / 2);
 			ctx.getMatrices().scale(sc, sc);
@@ -530,7 +531,9 @@ public class LemonMenuScreen extends Screen {
 			ops.add(() -> {
 				if (!first) p.rect(x + p.d(16), y, w - p.d(32), 1, 0, c(LINE));
 				if (inView() && hover(x, y, x + w, y + rowH)) p.rect(x + p.d(4), y + p.d(4), w - p.d(8), rowH - p.d(8), p.d(8), c(0x0AFFFFFF));
-				p.icon(icon, x + p.d(28), y + rowH / 2, 17, c(TEXT2));
+				float isz = p.d(24);
+				if (!(icon.startsWith("mod:") && p.modIcon(icon.substring(4), x + p.d(28) - isz / 2, y + rowH / 2 - isz / 2, isz)))
+					p.icon(icon.startsWith("mod:") ? "puzzle" : icon, x + p.d(28), y + rowH / 2, 17, c(TEXT2));
 				if (sub == null) p.textMid(title, x + p.d(56), y + rowH / 2, 13.5f, c(TEXT), true);
 				else {
 					float blockTop = y + (rowH - (p.cap(13.5f) + p.d(8) + p.cap(12))) / 2f;
@@ -770,7 +773,7 @@ public class LemonMenuScreen extends Screen {
 		int n = 0;
 		for (ModEntry e : mods) {
 			if (!matches(e.name, e.id)) continue;
-			y = r.button(y, "puzzle", e.name, e.id, "Open", () -> {
+			y = r.button(y, "mod:" + e.id, e.name, null, "Open", () -> {
 				try { client.setScreen(e.factory.create(this)); }
 				catch (Throwable t) { LemonClient.LOG.warn("Could not open settings for {}", e.id, t); }
 			});
@@ -795,10 +798,27 @@ public class LemonMenuScreen extends Screen {
 			for (HudModule m : Modules.HUD) { var s = m.state(); s.x = s.y = -1; }
 			Config.save();
 		});
+		y = r.button(y, "rotate-ccw", "Reset all modules", "Every module's settings, positions and colours back to default (on or off stays)", resetArmed ? "Click again" : "Reset all", () -> {
+			if (!resetArmed) { resetArmed = true; return; }
+			resetArmed = false;
+			for (Module m : Modules.ALL) resetModule(m);
+			snd(Sfx.BACK);
+		});
 		y = r.end(y);
 		String ver = FabricLoader.getInstance().getModContainer("lemonclient").map(cnt -> cnt.getMetadata().getVersion().getFriendlyString()).orElse("");
 		p.text("Lemon Client mod " + ver, cx, y + p.d(16), 12, c(MUTED), false);
 		return y + p.d(40);
+	}
+
+	private boolean resetArmed;
+
+	static void resetModule(Module m) {
+		Config.ModuleState s = m.state();
+		s.x = s.y = -1; s.scale = 1; s.background = true; s.shadow = true; s.color = 0xFFFFFFFF; s.colorSet = false;
+		if (s.values != null) s.values.clear();
+		if (s.colors != null) s.colors.clear();
+		if (s.texts != null) s.texts.clear();
+		Config.save();
 	}
 
 	// ---------- plumbing ----------

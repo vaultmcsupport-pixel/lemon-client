@@ -33,7 +33,7 @@ public final class ScoreboardHud extends HudModule {
 	private static long seenAt;
 
 	ScoreboardHud() {
-		super("scoreboard", "Scoreboard", "Move, resize and restyle the server's sidebar", "layout-grid", Category.HUD, false, 0.98f, 0.5f);
+		super("scoreboard", "Scoreboard", "Move, resize and restyle the server's sidebar", "layout-grid", Category.HUD, true, 0.98f, 0.5f);
 		INSTANCE = this;
 	}
 

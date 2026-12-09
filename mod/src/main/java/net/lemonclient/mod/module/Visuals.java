@@ -82,8 +82,10 @@ public final class Visuals {
 	public static final class LowFire extends Module {
 		public static final Setting HEIGHT = new Setting("height", "flame", "Lower by", 0, 100, 5, 40, "%");
 		LowFire() { super("lowfire", "Low fire", "Moves the burning overlay down so you can see", "flame", Module.Category.VISUAL, false); }
-		@Override public List<Setting> settings() { return List.of(HEIGHT); }
-		public float offset() { return value(HEIGHT) / 100f * 0.5f; }
+		public static final Setting ONE_PIXEL = Module.toggle("onepixel", "One pixel fire", false);
+		public static float onePixel = 0.20f; // how far down leaves just the tips of the flames
+		@Override public List<Setting> settings() { return List.of(ONE_PIXEL, HEIGHT); }
+		public float offset() { return on(ONE_PIXEL) ? onePixel : value(HEIGHT) / 100f * 0.5f; }
 	}
 
 	public static final class LowShield extends Module {

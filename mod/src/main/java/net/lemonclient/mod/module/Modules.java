@@ -113,7 +113,10 @@ public final class Modules {
 			@Override protected String label() { return "Session"; }
 			@Override protected boolean labelFirst() { return true; }
 		});
-		add(new ArmorHud());
+		ArmorHud armor = new ArmorHud();
+		add(armor);
+		for (var piece : armor.pieces()) add(piece);
+		add(new ArmorBar());
 		add(new PotionTimer());
 		add(new PotionHud());
 		add(new MemoryHud());

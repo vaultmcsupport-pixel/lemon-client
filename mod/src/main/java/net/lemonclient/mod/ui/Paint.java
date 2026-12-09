@@ -289,7 +289,43 @@ public final class Paint {
 		int p = px(size);
 		MutableText m = styled(new String(Character.toChars(cp)), "icons", p);
 		int iw = tr.getWidth(m);
-		ctx.drawText(tr, m, Math.round(cx - iw / 2f), Math.round(cy - 7 + p / 2f), color, false);
+		// the chevron's ink sits left of its advance box, so it looked off centre in round buttons
+		float nudge = name.equals("chevron-left") ? size * 0.19f : name.equals("chevron-right") ? -size * 0.19f : 0;
+		ctx.drawText(tr, m, Math.round(cx - iw / 2f + nudge), Math.round(cy - 7 + p / 2f + (nudge != 0 ? size * 0.06f : 0)), color, false);
+	}
+
+	/** A mod's own icon from its jar, box-filtered to the exact size once. Returns false if it has none. */
+	public boolean modIcon(String modId, float x, float y, float size) {
+		int s = Math.max(1, Math.round(size));
+		String key = "mod:" + modId + ":" + s;
+		Identifier id = TEX.get(key);
+		if (id == null && !TEX.containsKey(key)) {
+			try {
+				var cont = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(modId).orElseThrow();
+				String path = cont.getMetadata().getIconPath(64).orElseThrow();
+				try (var in = java.nio.file.Files.newInputStream(cont.findPath(path).orElseThrow()); NativeImage src = NativeImage.read(in)) {
+					NativeImage img = new NativeImage(s, s, true);
+					int sw = src.getWidth(), sh = src.getHeight();
+					for (int ty = 0; ty < s; ty++) for (int tx = 0; tx < s; tx++) {
+						int x0 = tx * sw / s, x1 = Math.max(x0 + 1, (tx + 1) * sw / s), y0 = ty * sh / s, y1 = Math.max(y0 + 1, (ty + 1) * sh / s);
+						long a = 0, r = 0, g = 0, b = 0; int n = 0;
+						for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) {
+							int c = src.getColorArgb(xx, yy), ca = c >>> 24;
+							a += ca; r += ((c >> 16) & 255) * ca; g += ((c >> 8) & 255) * ca; b += (c & 255) * ca; n++;
+						}
+						int oa = (int) (a / n);
+						img.setColorArgb(tx, ty, a == 0 ? 0 : (oa << 24) | ((int) (r / a) << 16) | ((int) (g / a) << 8) | (int) (b / a));
+					}
+					id = Identifier.of("lemonclient", "gen/mod_" + Integer.toHexString(modId.hashCode()) + "_" + s);
+					Identifier fid = id;
+					MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(fid::toString, img));
+				}
+			} catch (Throwable e) { id = null; }
+			TEX.put(key, id);
+		}
+		if (id == null) return false;
+		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, id, Math.round(x), Math.round(y), 0, 0, s, s, s, s);
+		return true;
 	}
 
 	/** The logo, box-filtered down to the exact size once (nearest sampling of the 512px file looks jagged). */

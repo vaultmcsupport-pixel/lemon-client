@@ -20,6 +20,7 @@ public class HudEditorScreen extends Screen {
 	private double offX, offY;
 	private float startScale, startDist;
 	private boolean snapX, snapY;
+	private int guideX = -1, guideY = -1; // lines to other modules while snapping
 
 	public HudEditorScreen(Screen parent) {
 		super(Text.literal("Edit HUD"));
@@ -39,10 +40,12 @@ public class HudEditorScreen extends Screen {
 		if (dragging != null) {
 			if (snapX) ctx.fill(width / 2, 0, width / 2 + 1, height, Ui.alpha(accent, 0.6f));
 			if (snapY) ctx.fill(0, height / 2, width, height / 2 + 1, Ui.alpha(accent, 0.6f));
+			if (guideX >= 0) ctx.fill(guideX, 0, guideX + 1, height, Ui.alpha(0xFF4CC2FF, 0.8f));
+			if (guideY >= 0) ctx.fill(0, guideY, width, guideY + 1, Ui.alpha(0xFF4CC2FF, 0.8f));
 		}
 		HudModule hovered = at(mouseX, mouseY);
 		for (HudModule m : Modules.HUD) {
-			if (!m.enabled()) continue;
+			if (!shown(m)) continue;
 			Modules.draw(ctx, client, m, width, height, true);
 			int[] b = bounds(m);
 			boolean active = m == dragging || m == resizing, hov = m == hovered;
@@ -65,11 +68,14 @@ public class HudEditorScreen extends Screen {
 				ctx.drawText(textRenderer, label, b[0] + 1, ly + 2, 0xFFEDEDED, false);
 			}
 		}
+		if (dragging != null || resizing != null) return;
 		String tip = "Drag to move. Drag the corner or scroll to resize. Right click for settings. Esc to go back";
 		int tw = textRenderer.getWidth(tip);
 		Ui.round(ctx, (width - tw) / 2 - 8, height - 28, (width + tw) / 2 + 8, height - 12, 5, 0xCC141416);
 		ctx.drawText(textRenderer, tip, (width - tw) / 2, height - 24, 0xFFEDEDED, false);
 	}
+
+	private boolean shown(HudModule m) { return m.enabled() && m.width(client, true) > 0 && m.height(client, true) > 0; }
 
 	private int[] bounds(HudModule m) {
 		float sc = Modules.scale(m);
@@ -82,7 +88,7 @@ public class HudEditorScreen extends Screen {
 	private HudModule at(double mx, double my) {
 		for (int i = Modules.HUD.size() - 1; i >= 0; i--) {
 			HudModule m = Modules.HUD.get(i);
-			if (!m.enabled()) continue;
+			if (!shown(m)) continue;
 			int[] b = bounds(m);
 			if (Ui.inside(mx, my, b[0] - 2, b[1] - 2, b[2] + 3, b[3] + 3)) return m;
 		}
@@ -96,7 +102,7 @@ public class HudEditorScreen extends Screen {
 		int[] b = bounds(m);
 		if (click.button() == 1) {
 			Sfx.play(Sfx.OPEN);
-			client.setScreen(LemonMenuScreen.forModule(this, m));
+			client.setScreen(LemonMenuScreen.forModule(this, m.owner()));
 			return true;
 		}
 		if (click.button() != 0) return true;
@@ -140,6 +146,19 @@ public class HudEditorScreen extends Screen {
 		snapY = Math.abs(y + h / 2.0 - height / 2.0) < SNAP; if (snapY) y = height / 2.0 - h / 2.0;
 		if (x < SNAP) x = 0; if (x > width - w - SNAP) x = width - w;
 		if (y < SNAP) y = 0; if (y > height - h - SNAP) y = height - h;
+		// snap to the edges and centres of the other modules, and sit flush next to them
+		guideX = guideY = -1;
+		double bestX = SNAP + 1, bestY = SNAP + 1, sx = x, sy = y;
+		for (HudModule o : Modules.HUD) {
+			if (o == dragging || !shown(o)) continue;
+			int[] ob = bounds(o);
+			double[][] cx = { { ob[0], ob[0] }, { ob[2] - w, ob[2] }, { ob[2] + 3, ob[2] + 1 }, { ob[0] - w - 3, ob[0] - 1 }, { (ob[0] + ob[2]) / 2.0 - w / 2.0, (ob[0] + ob[2]) / 2 } };
+			for (double[] c : cx) { double d = Math.abs(x - c[0]); if (d < bestX) { bestX = d; sx = c[0]; guideX = (int) c[1]; } }
+			double[][] cy = { { ob[1], ob[1] }, { ob[3] - h, ob[3] }, { ob[3] + 3, ob[3] + 1 }, { ob[1] - h - 3, ob[1] - 1 }, { (ob[1] + ob[3]) / 2.0 - h / 2.0, (ob[1] + ob[3]) / 2 } };
+			for (double[] c : cy) { double d = Math.abs(y - c[0]); if (d < bestY) { bestY = d; sy = c[0]; guideY = (int) c[1]; } }
+		}
+		if (guideX >= 0 && !snapX) x = MathHelper.clamp(sx, 0, width - w); else guideX = -1;
+		if (guideY >= 0 && !snapY) y = MathHelper.clamp(sy, 0, height - h); else guideY = -1;
 		dragging.state().x = (float) (x / width);
 		dragging.state().y = (float) (y / height);
 		return true;
@@ -147,7 +166,7 @@ public class HudEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(Click click) {
-		if (dragging != null || resizing != null) { dragging = resizing = null; snapX = snapY = false; Config.save(); return true; }
+		if (dragging != null || resizing != null) { dragging = resizing = null; snapX = snapY = false; guideX = guideY = -1; Config.save(); return true; }
 		return super.mouseReleased(click);
 	}
 

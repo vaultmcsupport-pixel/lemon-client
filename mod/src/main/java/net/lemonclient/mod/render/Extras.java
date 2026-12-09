@@ -154,13 +154,15 @@ public final class Extras {
 		var tm = mc.getTextureManager();
 		Object it = tm.getTexture(ITEM_GLINT), ar = tm.getTexture(ARMOR_GLINT);
 		// rainbow repaints a few times a second, not every tick
-		String key = on + ":" + (rainbow ? (System.currentTimeMillis() / 150) : col) + ":" + strength + ":" + items + ":" + armor;
+		float armorStrength = on ? g.value(Tweaks.Glint.ARMOR_STRENGTH) / 100f : 1;
+		int armorCol = on && !rainbow && g.on(Tweaks.Glint.ARMOR_OWN) ? g.colorOf(Tweaks.Glint.ARMOR_COLOR) : col;
+		String key = on + ":" + (rainbow ? (System.currentTimeMillis() / 150) : col) + ":" + strength + ":" + items + ":" + armor + ":" + armorStrength + ":" + armorCol;
 		if (key.equals(applied) && it == appliedItem && ar == appliedArmor) return;
 		if (!on && applied.isEmpty()) { appliedItem = it; appliedArmor = ar; return; } // never touched: nothing to undo
 		applied = on ? key : "";
 		appliedItem = it; appliedArmor = ar;
 		paint(mc, ITEM_GLINT, on, col, items ? strength : 0);
-		paint(mc, ARMOR_GLINT, on, col, armor ? strength : 0);
+		paint(mc, ARMOR_GLINT, on, armorCol, armor ? armorStrength : 0);
 		if (on) {
 			double speed = g.value(Tweaks.Glint.SPEED) / 100.0;
 			if (Math.abs(mc.options.getGlintSpeed().getValue() - speed) > 0.001) mc.options.getGlintSpeed().setValue(speed);

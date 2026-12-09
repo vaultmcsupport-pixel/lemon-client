@@ -56,5 +56,23 @@ while ($true) {
   } catch {}
   [Console]::Out.WriteLine($out)
   [Console]::Out.Flush()
-  Start-Sleep -Milliseconds 1000
+  # Wait a second, but answer play, pause, next and previous from the game straight away.
+  for ($i = 0; $i -lt 10; $i++) {
+    $cmdFile = $env:LEMON_MEDIA_CMD
+    if ($cmdFile -and (Test-Path -LiteralPath $cmdFile)) {
+      $cmd = ''
+      try { $cmd = (Get-Content -LiteralPath $cmdFile -Raw).Trim(); Remove-Item -LiteralPath $cmdFile -Force } catch {}
+      try {
+        if ($s) {
+          switch ($cmd) {
+            'toggle' { $null = $s.TryTogglePlayPauseAsync() }
+            'next' { $null = $s.TrySkipNextAsync() }
+            'prev' { $null = $s.TrySkipPreviousAsync() }
+          }
+        }
+      } catch {}
+      if ($cmd) { break }
+    }
+    Start-Sleep -Milliseconds 100
+  }
 }

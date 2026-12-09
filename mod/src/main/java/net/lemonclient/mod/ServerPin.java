@@ -17,6 +17,12 @@ public final class ServerPin {
 		ScreenEvents.BEFORE_INIT.register((client, screen, w, h) -> { if (screen instanceof MultiplayerScreen) pin(client); });
 	}
 
+	public static boolean isPinned(ServerInfo s) {
+		if (s == null || s.address == null) return false;
+		String a = s.address.trim().toLowerCase();
+		return a.equals(ADDRESS) || a.equals(ADDRESS + ":25565");
+	}
+
 	public static void pin(MinecraftClient mc) {
 		try {
 			ServerList list = new ServerList(mc);

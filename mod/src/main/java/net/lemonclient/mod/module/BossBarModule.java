@@ -29,7 +29,7 @@ public final class BossBarModule extends HudModule {
 	public static final Setting BG_ALPHA = Module.slider("bgalpha", "Track opacity", 0, 100, 5, 45, "%").in("Colours");
 
 	BossBarModule() {
-		super("bossbar", "Boss bar", "Move, resize and restyle boss bars", "heart", Category.HUD, false, 0.5f, 0.2f);
+		super("bossbar", "Boss bar", "Move, resize and restyle boss bars", "heart", Category.HUD, true, 0.5f, 0.2f);
 		INSTANCE = this;
 	}
 

@@ -39,7 +39,7 @@ public final class Tweaks {
 	public static final class Fov extends Module {
 		public static final Setting STATIC = Module.toggle("static", "Static FOV", false).in("General");
 		public static final Setting CUSTOM = Module.toggle("custom", "Custom default FOV", false).in("General");
-		public static final Setting DEFAULT = Module.slider("default", "Default FOV", 30, 120, 1, 90, "").in("General");
+		public static final Setting DEFAULT = Module.slider("default", "Default FOV", 30, 110, 1, 90, "").in("General");
 		public static final Setting SMOOTH = Module.toggle("smooth", "Smooth FOV transition", true).in("General");
 		public static final Setting SPRINT = Module.toggle("sprint", "Dynamic sprinting FOV", true).in("Dynamic FOV");
 		public static final Setting EFFECT = Module.toggle("effect", "Dynamic effect FOV", true).in("Dynamic FOV");
@@ -147,8 +147,11 @@ public final class Tweaks {
 		public static final Setting SPEED = Module.slider("speed", "Speed", 0, 100, 5, 50, "%").in("Glint");
 		public static final Setting ITEMS = Module.toggle("items", "Item glint", true).in("Where");
 		public static final Setting ARMOR = Module.toggle("armor", "Armour glint", true).in("Where");
+		public static final Setting ARMOR_STRENGTH = Module.slider("armorstrength", "Armour strength", 0, 400, 10, 250, "%").in("Armour");
+		public static final Setting ARMOR_OWN = Module.toggle("armorown", "Own armour colour", false).in("Armour");
+		public static final Setting ARMOR_COLOR = Module.color("armorcolor", "Armour glint colour", 0xFFC4A1FF).in("Armour");
 		Glint() { super("glint", "Glint customizer", "Colour, strength and speed of the enchantment shine", "sparkles", Category.VISUAL, false); }
-		@Override public List<Setting> settings() { return List.of(COLOR, RAINBOW, STRENGTH, SPEED, ITEMS, ARMOR); }
+		@Override public List<Setting> settings() { return List.of(COLOR, RAINBOW, STRENGTH, SPEED, ITEMS, ARMOR, ARMOR_STRENGTH, ARMOR_OWN, ARMOR_COLOR); }
 	}
 
 	// ---------------------------------------------------------------- hitbox

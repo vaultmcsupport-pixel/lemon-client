@@ -704,6 +704,12 @@ async function refreshClean() {
     $('#clean').disabled = c.bytes < 1048576;
   } catch { $('#clean-p').textContent = 'Could not work out the size'; }
 }
+$('#cf-save').onclick = async () => {
+  const k = $('#cf-key').value.trim();
+  await save({ cfKey: k });
+  $('#cf-key').value = '';
+  $('#cf-p').textContent = k ? 'Key saved. Pick CurseForge on the Browse page' : 'Key removed';
+};
 async function save(patch) { settings = { ...settings, ...(await L.settings.set(patch)) }; renderSettings(); }
 $('#ram').oninput = () => { $('#ram-label').textContent = ($('#ram').value / 1024).toFixed(1) + ' GB'; };
 $('#ram').onchange = () => save({ maxRamMB: Number($('#ram').value), minRamMB: Math.min(1024, Number($('#ram').value)) });
@@ -730,7 +736,8 @@ $('#clean').onclick = async () => {
 document.querySelector('[data-page="settings"]').addEventListener('click', refreshClean);
 
 // ---- browse (Modrinth) ----
-const B = { type: 'all', page: 0, total: 0, gen: 0, installed: new Set(), target: null, started: false };
+const B = { type: 'all', source: 'modrinth', page: 0, total: 0, gen: 0, installed: new Set(), target: null, started: false };
+const srcName = () => (B.source === 'curseforge' ? 'CurseForge' : 'Modrinth');
 const PAGE = 20;
 const fmt = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n));
 const targetInst = () => instances.find(i => i.id === B.target) || instances.find(i => i.id === current);
@@ -896,7 +903,7 @@ async function openProject(h) {
       <div class="proj-top">
         <div class="proj-icon"><div class="noicon"></div></div>
         <div class="proj-info"><h2></h2><p class="proj-desc"></p><div class="proj-meta"></div><div class="proj-cats"></div><div class="proj-links"></div></div>
-        <div class="proj-actions"><button class="btn proj-install">Install</button><button class="btn-2 proj-web">Modrinth page</button></div>
+        <div class="proj-actions"><button class="btn proj-install">Install</button><button class="btn-2 proj-web">Open page</button></div>
       </div>
     </div>
     <div class="tabs proj-tabs" role="tablist">
@@ -949,6 +956,7 @@ async function openProject(h) {
     const chip = document.createElement('span'); chip.className = 'type-tag'; chip.textContent = c.replace(/-/g, ' ');
     q('.proj-cats').appendChild(chip);
   }
+  q('.proj-web').textContent = p.source === 'curseforge' ? 'CurseForge page' : 'Modrinth page';
   q('.proj-web').onclick = () => L.openUrl(p.links.page);
   for (const [label, url] of [['Source', p.links.source], ['Issues', p.links.issues], ['Wiki', p.links.wiki], ['Discord', p.links.discord]]) {
     if (!url) continue;
@@ -1075,7 +1083,7 @@ async function loadPage(page) {
   try {
     const inst = targetInst();
     const r = await L.modrinth.search({
-      type: B.type, query: $('#b-query').value.trim(), sort: $('#b-sort').value,
+      source: B.source, type: B.type, query: $('#b-query').value.trim(), sort: $('#b-sort').value,
       gameVersion: B.type === 'modpack' ? undefined : inst?.version, loader: B.type === 'mod' || B.type === 'modpack' || B.type === 'all' ? 'fabric' : undefined,
       offset: page * PAGE, limit: PAGE,
     });
@@ -1089,7 +1097,7 @@ async function loadPage(page) {
   } catch (e) {
     if (gen !== B.gen) return;
     box.innerHTML = '';
-    $('#b-more').textContent = 'Could not reach Modrinth: ' + cleanErr(e);
+    $('#b-more').textContent = /API key/.test(String(e)) ? cleanErr(e) : `Could not reach ${srcName()}: ` + cleanErr(e);
   }
 }
 
@@ -1179,6 +1187,15 @@ $$('#browse-tabs .tab').forEach(t => {
 let qTimer;
 $('#b-query').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => { closeProject(); resetBrowse(); }, 300); };
 $('#b-sort').onchange = resetBrowse;
+$('#b-source').onchange = () => {
+  B.source = $('#b-source').value;
+  $('#b-query').placeholder = 'Search ' + srcName();
+  // CurseForge modpacks use their own format, which Lemon does not install yet
+  const mp = $('#browse-tabs [data-type="modpack"]');
+  mp.hidden = B.source === 'curseforge';
+  if (mp.hidden && B.type === 'modpack') $('#browse-tabs [data-type="all"]').click();
+  else resetBrowse();
+};
 async function enterBrowse() {
   const before = $('#b-target').value;
   renderTargets();
@@ -1597,7 +1614,7 @@ $('#setup-skip').onclick = closeSetup;
 })();
 
 // ---- skins ----
-var skinState = { profile: null, variant: 'classic', busy: false, loaded: false };
+var skinState = { profile: null, variant: 'classic', loaded: false, seq: 0 };
 const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 
 /** Flat front or back view of a skin, 16 by 32 units, with the outer layer on top. */
@@ -1651,7 +1668,7 @@ async function renderSkins() {
   if (p) {
     const none = document.createElement('button'); none.className = 'cape-card' + (cape ? '' : ' on');
     none.innerHTML = '<div class="cape-none"></div><span>No cape</span>';
-    none.onclick = () => skinAction(() => L.skins.cape(null), 'Cape hidden');
+    none.onclick = () => skinAction(() => L.skins.cape(null), 'Cape hidden', null, p => p.capes.forEach(x => x.active = false));
     cg.append(none);
   }
   for (const c of caps) {
@@ -1659,7 +1676,7 @@ async function renderSkins() {
     const cv = document.createElement('canvas'); cv.width = 50; cv.height = 80; b.append(cv);
     const s = document.createElement('span'); s.textContent = c.alias || 'Cape'; b.append(s);
     if (c.data) drawCape(cv, c.data);
-    b.onclick = () => skinAction(() => L.skins.cape(c.id), `${c.alias || 'Cape'} is on`);
+    b.onclick = () => skinAction(() => L.skins.cape(c.id), `${c.alias || 'Cape'} is on`, null, p => p.capes.forEach(x => x.active = x.id === c.id));
     cg.append(b);
   }
   const lib = await L.skins.library();
@@ -1672,24 +1689,30 @@ async function renderSkins() {
     const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.title = 'Take out of the library'; b.append(x);
     drawSkin(cv, s.data, s.variant);
     x.onclick = async e => { e.stopPropagation(); await L.skins.remove(s.id); renderSkins(); };
-    b.onclick = () => skinAction(() => L.skins.upload(s.data, s.variant, s.name), `Now wearing ${s.name}`, s.variant);
+    b.onclick = () => skinAction(() => L.skins.upload(s.data, s.variant, s.name), `Now wearing ${s.name}`, s.variant, p => { p.skin = { variant: s.variant, data: s.data }; });
     sg.append(b);
   }
 }
 
-async function skinAction(fn, done, variant) {
-  if (skinState.busy) return;
+// Changes show at once; Mojang is told in the background and the page only goes back if it refuses.
+async function skinAction(fn, done, variant, guess) {
   if (!account) { await login(); if (!account) return; }
-  skinState.busy = true; skinNote('Talking to Mojang...');
-  $$('#page-skins button').forEach(b => b.disabled = true);
+  const before = skinState.profile && JSON.parse(JSON.stringify(skinState.profile)), beforeVariant = skinState.variant;
+  const seq = ++skinState.seq;
+  if (guess && skinState.profile) { guess(skinState.profile); if (variant) skinState.variant = variant; renderSkins(); skinNote(done + '.'); }
+  else skinNote('Loading...');
   try {
-    skinState.profile = await fn();
+    const p = await fn();
+    if (seq !== skinState.seq) return; // a newer click won
+    skinState.profile = p;
     if (variant) skinState.variant = variant;
-    else if (skinState.profile?.skin) skinState.variant = skinState.profile.skin.variant;
-    skinNote(done + '. It can take a minute to show up on servers.');
-  } catch (e) { skinNote(cleanErr(e), true); }
-  skinState.busy = false;
-  $$('#page-skins button').forEach(b => b.disabled = false);
+    else if (p?.skin) skinState.variant = p.skin.variant;
+    skinNote(done + '. Other players see it within a minute.');
+  } catch (e) {
+    if (seq !== skinState.seq) return;
+    skinState.profile = before; skinState.variant = beforeVariant;
+    skinNote(cleanErr(e), true);
+  }
   renderSkins();
 }
 
@@ -1697,20 +1720,23 @@ async function enterSkins(force = false) {
   if (!account) { skinState.profile = null; skinNote('Sign in with Microsoft to change your skin and cape.'); renderSkins(); return; }
   if (skinState.loaded && !force) { renderSkins(); return; }
   skinState.loaded = true;
-  await skinAction(() => L.skins.profile(), 'Loaded your skin');
+  // the launcher signs in for skins at start, so this is usually already here
+  const c = await L.skins.cached();
+  if (c && !force) { skinState.profile = c; if (c.skin) skinState.variant = c.skin.variant; renderSkins(); skinNote('Changes go to your real Minecraft account, so everyone sees them on every server.'); }
+  await skinAction(() => L.skins.profile(), c && !force ? 'Up to date' : 'Loaded your skin');
 }
 
 $$('#skin-variant button').forEach(b => b.onclick = () => {
   const v = b.dataset.v; if (v === skinState.variant) return;
   const cur = skinState.profile?.skin?.data;
   if (!cur) { skinState.variant = v; renderSkins(); return; }
-  skinAction(() => L.skins.upload(cur, v, 'Current skin'), v === 'slim' ? 'Slim arms on' : 'Wide arms on', v);
+  skinAction(() => L.skins.upload(cur, v, 'Current skin'), v === 'slim' ? 'Slim arms on' : 'Wide arms on', v, p => { p.skin.variant = v; });
 });
 $('#skin-upload').onclick = async () => {
   let f;
   try { f = await L.skins.pick(); } catch (e) { skinNote(cleanErr(e), true); return; }
   if (!f) return;
-  skinAction(() => L.skins.upload(f.data, skinState.variant, f.name), `Uploaded ${f.name}`, skinState.variant);
+  skinAction(() => L.skins.upload(f.data, skinState.variant, f.name), `Uploaded ${f.name}`, skinState.variant, p => { p.skin = { variant: skinState.variant, data: f.data }; });
 };
 $('#skin-reset').onclick = () => skinAction(() => L.skins.reset(), 'Back to the default skin');
 $('#skin-refresh').onclick = () => enterSkins(true);

@@ -49,11 +49,30 @@ public final class LemonClient implements ClientModInitializer {
 		HudElementRegistry.addLast(id("hud"), Modules::render);
 		net.lemonclient.mod.render.WorldFx.init();
 		ServerPin.init();
+		// media buttons can be clicked while chat frees the mouse
+		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
+			if (screen instanceof net.minecraft.client.gui.screen.TitleScreen && !(screen instanceof net.lemonclient.mod.ui.LemonTitleScreen)) {
+				// the vanilla menu was picked: a way back, and Right Shift still opens the Lemon menu
+				net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(screen).add(net.minecraft.client.gui.widget.ButtonWidget.builder(
+					net.minecraft.text.Text.literal("Lemon menu"), b -> { net.lemonclient.mod.module.TitleMenu.INSTANCE.setEnabled(true); mc.setScreen(new net.lemonclient.mod.ui.LemonTitleScreen()); })
+					.dimensions(4, 4, 80, 20).build());
+				net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(screen).register((sc, key) -> {
+					if (!menuKey.matchesKey(key)) return true;
+					mc.setScreen(new LemonMenuScreen(sc));
+					return false;
+				});
+				return;
+			}
+			if (!(screen instanceof net.minecraft.client.gui.screen.ChatScreen)) return;
+			net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register((sc, click) ->
+				net.lemonclient.mod.module.MediaHud.INSTANCE == null || !net.lemonclient.mod.module.MediaHud.INSTANCE.click(mc, click.x(), click.y()));
+		});
 		net.lemonclient.mod.render.Extras.init();
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (!featuresApplied && client.options != null) { featuresApplied = true; Modules.applyFeatures(); }
 			Combat.tick(client);
+			if (net.lemonclient.mod.module.MediaHud.INSTANCE != null) net.lemonclient.mod.module.MediaHud.INSTANCE.tick(client);
 			if (net.lemonclient.mod.module.Tweaks.SNAPLOOK != null) net.lemonclient.mod.module.Tweaks.SNAPLOOK.tick(client);
 			net.lemonclient.mod.render.Extras.tick(client);
 			if (net.lemonclient.mod.module.AttackIndicatorHud.INSTANCE != null) net.lemonclient.mod.module.AttackIndicatorHud.INSTANCE.tick(client);

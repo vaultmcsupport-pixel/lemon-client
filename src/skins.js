@@ -12,7 +12,12 @@ class Skins {
     this.getToken = getToken; // async () => access token
     this.dir = dir;           // library folder
     this.token = null; this.tokenAt = 0;
+    this.tex = new Map(); // texture url -> data url, so nothing is downloaded twice
+    this.last = null;     // last profile, shown instantly while a fresh one loads
   }
+
+  /** Signs in ahead of time, so the first click on the Skins page does not wait for Microsoft. */
+  warm() { this.auth().then(() => this.profile()).catch(() => {}); }
 
   async auth() {
     if (!this.token || Date.now() - this.tokenAt > 15 * 60 * 1000) { this.token = await this.getToken(); this.tokenAt = Date.now(); }
@@ -35,18 +40,27 @@ class Skins {
   }
 
   async texture(url) {
+    if (this.tex.has(url)) return this.tex.get(url);
     const r = await fetch(url);
     if (!r.ok) throw new Error('Could not load the texture');
-    return 'data:image/png;base64,' + Buffer.from(await r.arrayBuffer()).toString('base64');
+    const d = 'data:image/png;base64,' + Buffer.from(await r.arrayBuffer()).toString('base64');
+    this.tex.set(url, d);
+    return d;
   }
 
   /** Current skin and capes, textures inlined as data URLs. */
-  async profile() {
-    const p = await this.call('GET', API);
+  async profile() { return this.build(await this.call('GET', API)); }
+
+  /** Mojang answers every change with the new profile, so there is no second request. */
+  async build(p, uploaded) {
+    if (!p || !p.name) return this.profile();
+    const act = (p.skins || []).find(s => s.state === 'ACTIVE');
+    if (act && uploaded) this.tex.set(act.url, uploaded);
     const skin = (p.skins || []).find(s => s.state === 'ACTIVE') || null;
     const capes = await Promise.all((p.capes || []).map(async c => ({ id: c.id, alias: c.alias, active: c.state === 'ACTIVE', data: await this.texture(c.url).catch(() => null) })));
     const out = { name: p.name, skin: skin ? { variant: skin.variant === 'SLIM' ? 'slim' : 'classic', data: await this.texture(skin.url) } : null, capes };
     if (out.skin) this.remember(out.skin.data, out.skin.variant, 'Current skin', true);
+    this.last = out;
     return out;
   }
 
@@ -56,16 +70,13 @@ class Skins {
     const form = new FormData();
     form.append('variant', variant === 'slim' ? 'slim' : 'classic');
     form.append('file', new Blob([png], { type: 'image/png' }), 'skin.png');
-    await this.call('POST', `${API}/skins`, form, false);
-    return this.profile();
+    return this.build(await this.call('POST', `${API}/skins`, form, false), dataUrl);
   }
 
-  async reset() { await this.call('DELETE', `${API}/skins/active`); return this.profile(); }
+  async reset() { return this.build(await this.call('DELETE', `${API}/skins/active`)); }
 
   async cape(id) {
-    if (id) await this.call('PUT', `${API}/capes/active`, { capeId: id });
-    else await this.call('DELETE', `${API}/capes/active`);
-    return this.profile();
+    return this.build(id ? await this.call('PUT', `${API}/capes/active`, { capeId: id }) : await this.call('DELETE', `${API}/capes/active`));
   }
 
   // ---- local library ----

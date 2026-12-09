@@ -121,9 +121,9 @@ public final class WorldFx {
 			VertexConsumer core = consumers.getBuffer(RenderLayers.debugQuads());
 			fx.flush(core, true);
 			if (consumers instanceof VertexConsumerProvider.Immediate imm) imm.draw(RenderLayers.debugQuads());
-			VertexConsumer add = consumers.getBuffer(RenderLayers.lightning());
+			VertexConsumer add = consumers.getBuffer(FxLayers.GLOW);
 			fx.flush(add, false);
-			if (consumers instanceof VertexConsumerProvider.Immediate imm) imm.draw(RenderLayers.lightning());
+			if (consumers instanceof VertexConsumerProvider.Immediate imm) imm.draw(FxLayers.GLOW);
 		}
 		matrices.pop();
 	}

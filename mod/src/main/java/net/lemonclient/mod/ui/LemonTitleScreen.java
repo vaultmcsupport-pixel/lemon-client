@@ -145,7 +145,7 @@ public class LemonTitleScreen extends Screen {
 		float vw = p.width(van, 12, false), vx = p.w - m - vw, vy = p.h - m - p.d(10);
 		boolean vh = hover(vx - p.d(6), vy - p.d(6), vx + vw + p.d(6), vy + p.d(18));
 		p.text(van, vx, vy, 12, Ui.alpha(vh ? TEXT : MUTED, t), false);
-		hit(vx - p.d(6), vy - p.d(6), vx + vw + p.d(6), vy + p.d(18), () -> { showVanillaOnce = true; mc.setScreen(new TitleScreen()); });
+		hit(vx - p.d(6), vy - p.d(6), vx + vw + p.d(6), vy + p.d(18), () -> { net.lemonclient.mod.module.TitleMenu.INSTANCE.setEnabled(false); mc.setScreen(new TitleScreen()); });
 		p.end();
 	}
 

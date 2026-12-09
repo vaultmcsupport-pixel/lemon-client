@@ -221,23 +221,42 @@ ipcMain.handle('account:login', async () => {
   const xbox = await auth.launch('electron', { width: 500, height: 650, resizable: false, title: 'Sign in to Microsoft' });
   const mc = await xbox.getMinecraft();
   store.set({ account: { name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() } });
+  authCache = null;
+  if (skins) { skins.token = null; skins.last = null; }
+  setTimeout(() => sk().warm(), 500);
   return publicAccount();
 });
 
 ipcMain.handle('account:logout', () => {
   store.set({ account: null });
-  if (skins) skins.token = null;
+  authCache = null;
+  if (skins) { skins.token = null; skins.last = null; }
   return null;
 });
 
+// One sign-in at a time, reused for ten minutes: Microsoft replaces the refresh token on every use,
+// so two refreshes at once (say the skin page and Play) would make one of them fail.
+let authInflight = null, authCache = null;
 async function freshMinecraftAuth() {
   const acc = store.get('account');
   if (!acc) throw new Error('Sign in with your Microsoft account first.');
-  const auth = new Auth('select_account');
-  const xbox = await auth.refresh(acc.refreshToken);
-  const mc = await xbox.getMinecraft();
-  store.set({ account: { name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() } });
-  return mc.mclc();
+  if (authCache && authCache.uuid === acc.uuid && Date.now() - authCache.at < 10 * 60 * 1000) return authCache.mclc;
+  if (authInflight) return authInflight;
+  authInflight = (async () => {
+    try {
+      const auth = new Auth('select_account');
+      const xbox = await auth.refresh(acc.refreshToken);
+      const mc = await xbox.getMinecraft();
+      store.set({ account: { name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() } });
+      const mclc = mc.mclc();
+      authCache = { at: Date.now(), uuid: mc.profile.id, mclc };
+      return mclc;
+    } catch (e) {
+      // msmc throws plain objects; turn them into a readable message
+      throw e instanceof Error ? e : new Error(e && (e.message || e.name || e.ts) ? String(e.message || e.name || e.ts) : 'Microsoft sign-in failed. Try again.');
+    } finally { authInflight = null; }
+  })();
+  return authInflight;
 }
 
 // ---- skins and capes ----
@@ -249,6 +268,9 @@ ipcMain.handle('skins:upload', skinCall((_e, data, variant, name) => { sk().reme
 ipcMain.handle('skins:reset', skinCall(() => sk().reset()));
 ipcMain.handle('skins:cape', skinCall((_e, id) => sk().cape(id || null)));
 ipcMain.handle('skins:library', () => sk().list());
+ipcMain.handle('skins:cached', () => sk().last);
+// sign in for skins a few seconds after start, so the Skins page opens with everything ready
+setTimeout(() => { try { if (store && store.get('account')) sk().warm(); } catch {} }, 4000);
 ipcMain.handle('skins:save', (_e, data, variant, name) => sk().remember(data, variant, name));
 ipcMain.handle('skins:rename', (_e, id, name) => sk().rename(String(id), name));
 ipcMain.handle('skins:remove', (_e, id) => sk().remove(String(id)));
@@ -266,18 +288,27 @@ ipcMain.handle('update:check', () => updater.check());
 ipcMain.on('update:install', () => updater.install());
 
 // ---- Modrinth browser ----
-ipcMain.handle('modrinth:search', (_e, opts) => modrinth.search(opts || {}));
-ipcMain.handle('modrinth:project', (_e, id) => modrinth.project(String(id)));
-ipcMain.handle('modrinth:allVersions', (_e, id) => modrinth.allVersions(String(id)));
+const curseforge = require('./curseforge');
+curseforge.setKeySource(() => store.get('cfKey') || process.env.CURSEFORGE_API_KEY || '');
+// Browse talks to Modrinth or CurseForge; CurseForge ids carry a "cf:" prefix, so every other call routes itself.
+const src = id => (curseforge.isCf(id) ? curseforge : modrinth);
+ipcMain.handle('curseforge:hasKey', () => curseforge.hasKey());
+ipcMain.handle('modrinth:search', (_e, opts) => ((opts && opts.source) === 'curseforge' ? curseforge : modrinth).search(opts || {}));
+ipcMain.handle('modrinth:project', (_e, id) => src(id).project(String(id)));
+ipcMain.handle('modrinth:allVersions', (_e, id) => src(id).allVersions(String(id)));
 ipcMain.handle('modrinth:installed', (_e, id) => modrinth.installedIds(instDir(mustInstance(id))));
 ipcMain.handle('modrinth:installedList', (_e, id) => modrinth.installedList(instDir(mustInstance(id))));
 ipcMain.handle('modrinth:versions', (_e, { projectId, type, instanceId }) => {
   const inst = mustInstance(instanceId);
-  return modrinth.versions(projectId, type, inst.version, 'fabric');
+  return src(projectId).versions(projectId, type, inst.version, 'fabric');
 });
 ipcMain.handle('modrinth:install', async (_e, { projectId, type, instanceId, versionId }) => {
   const inst = mustInstance(instanceId);
   if (type === 'mod' && inst.loader !== 'fabric') throw new Error(`${inst.name} is vanilla. Switch it to Fabric to add mods.`);
+  if (curseforge.isCf(projectId)) return curseforge.install({
+    projectId, type, gameVersion: inst.version, loader: 'fabric', gameDir: instDir(inst), versionId,
+    onStatus: t => send('modrinth:status', { projectId, text: t }),
+  });
   const version = versionId ? await modrinth.versionById(versionId, inst.version, type, 'fabric') : undefined;
   if (version && version.project_id !== projectId) throw new Error('That version belongs to another project');
   return modrinth.install({

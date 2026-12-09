@@ -32,6 +32,6 @@ public abstract class FovSmoothMixin {
 	private void lemon$base(net.minecraft.client.render.Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Float> cir) {
 		if (!changingFov || !Tweaks.on(Tweaks.FOV) || !Tweaks.FOV.on(Tweaks.Fov.CUSTOM)) return;
 		int opt = client.options.getFov().getValue();
-		if (opt > 0) cir.setReturnValue(cir.getReturnValue() * Tweaks.FOV.value(Tweaks.Fov.DEFAULT) / opt);
+		if (opt > 0) cir.setReturnValue(cir.getReturnValue() * Math.min(110f, Tweaks.FOV.value(Tweaks.Fov.DEFAULT)) / opt); // vanilla max, nothing a server could call unfair
 	}
 }

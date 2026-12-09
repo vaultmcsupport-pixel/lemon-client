@@ -25,7 +25,7 @@
     "VignetteMixin",
     "ClearWeatherMixin",
     "ZoomMouseMixin",
-    "InteractionManagerAccessor", "HudControlMixin", "BossBarHudMixin",
+    "InteractionManagerAccessor", "HudControlMixin", "BossBarHudMixin", "RenderLayerInvoker", "ServerPinScreenMixin", "ServerPinEntryMixin", "ArmorBarMixin",
     "FovMixin", "FovSmoothMixin", "FogMixin", "TimeMixin", "HitboxMixin", "SnaplookCameraMixin", "NickHiderMixin", "NickSkinMixin"
   ],
   "injectors": {

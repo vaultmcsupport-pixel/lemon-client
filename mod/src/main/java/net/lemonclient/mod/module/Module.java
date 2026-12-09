@@ -21,6 +21,10 @@ public abstract class Module {
 
 	public Config.ModuleState state() { return Config.module(id, defaultOn); }
 	public boolean enabled() { return state().enabled; }
+	/** False for parts of another module, which the module list leaves out. */
+	public boolean listed() { return true; }
+	/** The module whose settings page this one opens. */
+	public Module owner() { return this; }
 
 	public void setEnabled(boolean on) {
 		if (state().enabled == on) return;

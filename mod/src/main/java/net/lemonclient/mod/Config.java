@@ -37,7 +37,7 @@ public final class Config {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("lemonclient.json");
 	public static Config get = new Config();
-	static { get.version = 2; }
+	static { get.version = 3; }
 
 	public static void load() {
 		try {
@@ -48,6 +48,12 @@ public final class Config {
 					// 0.3.3: text modules dropped the grey box by default
 					get.modules.forEach((id, st) -> { if (!id.equals("keystrokes") && !id.equals("target")) st.background = false; });
 					get.version = 2;
+					save();
+				}
+				if (get.version < 3) {
+					// 0.3.22: the scoreboard and boss bar are Lemon's by default, so they can be moved and resized
+					for (String id : new String[] { "scoreboard", "bossbar" }) { var st = get.modules.get(id); if (st != null) st.enabled = true; }
+					get.version = 3;
 					save();
 				}
 			}

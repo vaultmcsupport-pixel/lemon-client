@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('lemon', {
     reset: () => ipcRenderer.invoke('skins:reset'),
     cape: id => ipcRenderer.invoke('skins:cape', id),
     library: () => ipcRenderer.invoke('skins:library'),
+    cached: () => ipcRenderer.invoke('skins:cached'),
     save: (data, variant, name) => ipcRenderer.invoke('skins:save', data, variant, name),
     rename: (id, name) => ipcRenderer.invoke('skins:rename', id, name),
     remove: id => ipcRenderer.invoke('skins:remove', id),
@@ -64,6 +65,7 @@ contextBridge.exposeInMainWorld('lemon', {
     project: id => ipcRenderer.invoke('modrinth:project', id),
     allVersions: id => ipcRenderer.invoke('modrinth:allVersions', id),
     uninstall: (projectId, id) => ipcRenderer.invoke('modrinth:uninstall', projectId, id),
+    cfHasKey: () => ipcRenderer.invoke('curseforge:hasKey'),
   },
   onModrinthStatus: on('modrinth:status'),
   update: {
