@@ -26,7 +26,8 @@ jobs:
         shell: bash
         env:
           CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-        run: node -e "require('fs').writeFileSync('src/cf-key.json', JSON.stringify({ key: process.env.CF_KEY || '' }))"
+        run: |
+          node -e "require('fs').writeFileSync('src/cf-key.json', JSON.stringify({ key: process.env.CF_KEY || '' }))"
       - run: npx electron-builder --win --publish never
       - name: Publish release
         shell: bash
