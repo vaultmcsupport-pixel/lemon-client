@@ -47,6 +47,7 @@ public final class LemonClient implements ClientModInitializer {
 		});
 
 		HudElementRegistry.addLast(id("hud"), Modules::render);
+		HudElementRegistry.addLast(id("onepixelfire"), (ctx, tick) -> net.lemonclient.mod.module.Visuals.LowFire.drawStrip(ctx));
 		net.lemonclient.mod.render.WorldFx.init();
 		ServerPin.init();
 		// media buttons can be clicked while chat frees the mouse

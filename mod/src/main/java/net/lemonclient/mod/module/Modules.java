@@ -117,6 +117,7 @@ public final class Modules {
 		add(armor);
 		for (var piece : armor.pieces()) add(piece);
 		add(new ArmorBar());
+		add(new Particles());
 		add(new PotionTimer());
 		add(new PotionHud());
 		add(new MemoryHud());

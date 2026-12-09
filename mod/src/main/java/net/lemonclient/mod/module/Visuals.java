@@ -83,9 +83,24 @@ public final class Visuals {
 		public static final Setting HEIGHT = new Setting("height", "flame", "Lower by", 0, 100, 5, 40, "%");
 		LowFire() { super("lowfire", "Low fire", "Moves the burning overlay down so you can see", "flame", Module.Category.VISUAL, false); }
 		public static final Setting ONE_PIXEL = Module.toggle("onepixel", "One pixel fire", false);
-		public static float onePixel = 0.20f; // how far down leaves just the tips of the flames
 		@Override public List<Setting> settings() { return List.of(ONE_PIXEL, HEIGHT); }
-		public float offset() { return on(ONE_PIXEL) ? onePixel : value(HEIGHT) / 100f * 0.5f; }
+		public float offset() { return value(HEIGHT) / 100f * 0.5f; }
+
+		// One pixel fire: the overlay hands over its animated flame sprite each frame you burn,
+		// and the HUD draws one row of it along the bottom edge, one GUI pixel tall.
+		private static net.minecraft.client.texture.Sprite sprite;
+		private static boolean burningNow;
+		public static void burning(net.minecraft.client.texture.Sprite s) { sprite = s; burningNow = true; }
+		public static void drawStrip(net.minecraft.client.gui.DrawContext ctx) {
+			if (!burningNow || sprite == null) return;
+			burningNow = false;
+			int w = ctx.getScaledWindowWidth(), h = ctx.getScaledWindowHeight();
+			final int ROW = 8; // a row through the middle of the flames, so it flickers like fire
+			ctx.enableScissor(0, h - 1, w, h);
+			for (int x = 0; x < w; x += 16)
+				ctx.drawSpriteStretched(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, sprite, x, h - 1 - ROW, 16, 16);
+			ctx.disableScissor();
+		}
 	}
 
 	public static final class LowShield extends Module {

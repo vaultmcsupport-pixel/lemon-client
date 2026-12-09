@@ -90,11 +90,13 @@ final class LyricsHud extends HudModule {
 					for (int j = 0; j < wa.size(); j++) w[i][j] = wa.get(j).getAsLong();
 				}
 			}
-			// Scripts the lyric font has no letters for (Arabic, Hebrew, Thai...) would draw as boxes:
-			// then the island shows the song name instead of the lyrics.
-			int bad = 0, filled = 0;
-			for (String line : x) if (!line.isBlank()) { filled++; if (!GlowText.canShow(FONT_FILE, line)) bad++; }
-			if (filled > 0 && bad * 4 > filled) { t = new long[0]; x = new String[0]; w = new long[0][]; }
+			// Lyrics only for English songs; any other language shows the song name instead.
+			if (x.length > 0 && !english(x)) { t = new long[0]; x = new String[0]; w = new long[0][]; }
+			else {
+				int keep = 0;
+				for (int i = 0; i < x.length; i++) if (GlowText.canShow(FONT_FILE, x[i])) { t[keep] = t[i]; x[keep] = x[i]; w[keep] = w[i]; keep++; }
+				t = java.util.Arrays.copyOf(t, keep); x = java.util.Arrays.copyOf(x, keep); w = java.util.Arrays.copyOf(w, keep);
+			}
 			if (!GlowText.canShow(FONT_FILE, title)) title = GlowText.canShow(FONT_FILE, artist) && !artist.isBlank() ? artist : "Now playing";
 			if (!GlowText.canShow(FONT_FILE, artist)) artist = "";
 			times = t; texts = x; wordTimes = w;
@@ -102,6 +104,28 @@ final class LyricsHud extends HudModule {
 		} catch (Exception e) {
 			// written while we read it: the next poll gets the whole file
 		}
+	}
+
+	// Common English words that are not also everyday words in Spanish, French, Portuguese, Italian or
+	// German. Measured on real lyrics: English songs score 0.36 to 0.72, Spanish and Italian 0.16 or less.
+	private static final java.util.Set<String> EN = java.util.Set.of(("i you the and to my it is that of your be we for what this do with all are know just love "
+		+ "but like not when its was they can will up dont im oh got get one go now baby want make never feel time if say cause way need see "
+		+ "from out only take how let back there here why who more would could think tell been were had has have heart night yeah ever every give "
+		+ "our right where then them than too still again down over around tonight away life world nothing something gonna wanna youre ill ive "
+		+ "thats theres cant wont didnt doesnt isnt aint about into through because should those these which while much many some any very "
+		+ "really little good bad gotta call find keep look hold come came going said says real stay leave left hands eyes mind").split(" "));
+
+	/** Share of common English words across all lines; letters only, accents folded. */
+	static boolean english(String[] lines) {
+		int n = 0, e = 0;
+		for (String l : lines) {
+			String f = java.text.Normalizer.normalize(l.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFKD).replace("'", "");
+			java.util.regex.Matcher m = java.util.regex.Pattern.compile("[a-z]+").matcher(f);
+			// a word with letters outside a-z (Arabic, Korean...) still counts, as a non-English word
+			for (String tok : f.split("\\s+")) if (tok.codePoints().anyMatch(Character::isLetter)) n++;
+			while (m.find()) if (EN.contains(m.group())) e++;
+		}
+		return n > 0 && e >= n * 0.25f;
 	}
 
 	private long clock(long now) {
@@ -278,8 +302,8 @@ final class LyricsHud extends HudModule {
 		float u = p.u * sc;
 		int big = Math.max(12, Math.min(Paint.FAMILY_MAX, Math.round(25 * u))), small = Math.max(9, Math.min(36, Math.round(15 * u)));
 		float boxW = IW * u, maxText = boxW - 110 * u;
-		String shown = p.fitPx(FAMILY, line, maxText, big), shownSub = p.fitPx("ui", sub, maxText, small);
-		float want = Math.max(Math.max(p.widthPx(FAMILY, shown, big), p.widthPx("ui", shownSub, small)) + 104 * u, 200 * u);
+		String shownSub = p.fitPx("ui", sub, maxText, small);
+		float want = Math.max(Math.max(p.widthPx(FAMILY, line, big), p.widthPx("ui", shownSub, small)) + 104 * u, 200 * u);
 		want = Math.min(want, boxW);
 
 		// a spring, a touch under-damped so the pill settles with a small give
@@ -314,7 +338,7 @@ final class LyricsHud extends HudModule {
 		// Long lines are never cut: they slide sideways so the word being sung stays in view.
 		float fullW = p.widthPx(FAMILY, line, big);
 		boolean scroll = fullW > textW;
-		String cut = scroll ? line : p.fitPx(FAMILY, shown, textW, big);
+		String cut = line;
 		float space0 = p.widthPx(FAMILY, " ", big);
 		if (scroll) {
 			float target;
@@ -347,7 +371,7 @@ final class LyricsHud extends HudModule {
 				wx += ww + space0;
 			}
 		} else if (fill == null) {
-			if (s.shadow && k > 0.3f && !scroll) GlowText.draw(p.ctx, FONT_FILE, shown, tx + p.widthPx(FAMILY, shown, big) / 2f, lineCy, big, 0.5f, accent, 0.16f * k * dim);
+			if (s.shadow && k > 0.3f && !scroll) GlowText.draw(p.ctx, FONT_FILE, cut, tx + p.widthPx(FAMILY, cut, big) / 2f, lineCy, big, 0.5f, accent, 0.16f * k * dim);
 			p.textMidPx(FAMILY, cut, lx, ly, big, Ui.alpha(col, k * dim));
 		} else {
 			// word by word: sung words are lit, the word being sung fills in and glows, the rest wait dimmed

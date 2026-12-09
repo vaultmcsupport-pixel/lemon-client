@@ -49,7 +49,7 @@ public final class MediaHud extends HudModule {
 	@Override public java.util.List<Setting> settings() { return java.util.List.of(WIDTH, COVER_ON, PROGRESS, TIMES, ARTIST, BUTTONS, KEY_PLAY, KEY_NEXT, KEY_PREV); }
 
 	private int W() { return Math.round(value(WIDTH)); }
-	private int H() { return on(BUTTONS) ? 56 : 44; }
+	private int H() { return on(BUTTONS) ? 60 : 44; }
 
 	/** Sends play/pause ("toggle"), "next" or "prev" to the launcher, which tells Windows. */
 	void send(String cmd) {
@@ -78,9 +78,9 @@ public final class MediaHud extends HudModule {
 		float[] p = Modules.position(mc, this, sw, sh, false);
 		float sc = Modules.scale(this);
 		double lx = (x - p[0]) / sc, ly = (y - p[1]) / sc;
-		int by = H() - 12;
+		int by = H() - 9;
 		if (ly < by - 7 || ly > by + 7) return false;
-		int cx = W() / 2;
+		int tx = on(COVER_ON) ? 4 + C + 6 : 6, cx = tx + (W() - tx - 5) / 2;
 		String[] cmds = { "prev", "toggle", "next" };
 		for (int i = 0; i < 3; i++) if (Math.abs(lx - (cx + (i - 1) * 22)) <= 9) { send(cmds[i]); return true; }
 		return false;
@@ -178,13 +178,13 @@ public final class MediaHud extends HudModule {
 		int room = W - x - 5;
 		ctx.drawText(tr, tr.trimToWidth(t, room), x, 7, s.color, s.shadow);
 		if (on(ARTIST)) ctx.drawText(tr, tr.trimToWidth(a, room), x, 18, Ui.alpha(s.color, 0.6f), s.shadow);
-		int by = 33, bw = room;
+		int by = on(BUTTONS) ? 30 : 33, bw = room;
 		if (on(PROGRESS)) {
 			ctx.fill(x, by, x + bw, by + 2, 0x40FFFFFF);
 			if (d > 0) ctx.fill(x, by, x + Math.round(bw * (p / (float) d)), by + 2, Modules.accent() | 0xFF000000);
 		}
-		if (on(BUTTONS)) buttons(ctx, W / 2, H - 12, s.color);
-		if (cov && !playing && !sample) {
+		if (on(BUTTONS)) buttons(ctx, x + room / 2, H - 9, s.color);
+		if (cov && !playing && !sample && !on(BUTTONS)) {
 			// paused: two small bars over the cover
 			ctx.fill(4 + C / 2 - 5, 4 + C / 2 - 6, 4 + C / 2 - 2, 4 + C / 2 + 6, 0xDDFFFFFF);
 			ctx.fill(4 + C / 2 + 2, 4 + C / 2 - 6, 4 + C / 2 + 5, 4 + C / 2 + 6, 0xDDFFFFFF);

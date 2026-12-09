@@ -22,6 +22,7 @@
     "ShulkerTooltipMixin",
     "VisualsGameRendererMixin",
     "LowFireMixin",
+    "ParticlesMixin",
     "VignetteMixin",
     "ClearWeatherMixin",
     "ZoomMouseMixin",
