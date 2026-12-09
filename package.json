@@ -1,7 +1,7 @@
 {
   "name": "lemon-client",
   "productName": "Lemon Client",
-  "version": "0.3.28",
+  "version": "0.3.29",
   "description": "Lemon Client - a Minecraft launcher",
   "main": "src/main.js",
   "scripts": {

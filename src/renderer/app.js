@@ -79,12 +79,11 @@ function renderAccount() {
     el.innerHTML = `
       <div class="slot"><img alt="" /></div>
       <div class="who"><div class="name"></div><div class="sub"></div></div>
-      <button class="icon-btn" aria-label="Sign out"><svg viewBox="0 0 16 16"><path d="M6 2.5H3v11h3M10 5l3 3-3 3M13 8H6" /></svg></button>`;
+      <button class="icon-btn" aria-label="Accounts" title="Switch or add an account"><svg viewBox="0 0 16 16"><path d="M4.5 10l3.5-3.5 3.5 3.5" /></svg></button>`;
     el.querySelector('img').src = `https://mc-heads.net/avatar/${encodeURIComponent(account.uuid)}/32`;
     el.querySelector('.name').textContent = account.name;
     el.querySelector('.sub').textContent = sub;
-    el.querySelector('.icon-btn').title = 'Sign out';
-    el.querySelector('.icon-btn').onclick = async () => { account = await L.account.logout(); renderAccount(); };
+    el.querySelector('.icon-btn').onclick = e => { e.stopPropagation(); accountMenu(); };
   } else {
     el.innerHTML = `
       <div class="slot"></div>
@@ -92,6 +91,42 @@ function renderAccount() {
       <button class="btn sm">Sign in</button>`;
     el.querySelector('button').onclick = login;
   }
+}
+// The account menu: every signed-in account, switch with one click, add another, sign one out.
+async function accountMenu() {
+  const old = $('#account-menu');
+  if (old) { old.remove(); return; }
+  const list = await L.account.list();
+  const m = document.createElement('div');
+  m.id = 'account-menu'; m.className = 'account-menu';
+  for (const a of list) {
+    const row = document.createElement('div');
+    row.className = 'am-row' + (account && a.uuid === account.uuid ? ' on' : '');
+    row.innerHTML = `<img alt="" /><span class="am-name"></span><span class="am-tick"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg></span><button class="am-out" title="Sign out of this account" aria-label="Sign out"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>`;
+    row.querySelector('img').src = `https://mc-heads.net/avatar/${encodeURIComponent(a.uuid)}/32`;
+    row.querySelector('.am-name').textContent = a.name;
+    row.onclick = async () => {
+      m.remove();
+      if (account && a.uuid === account.uuid) return;
+      try { account = await L.account.switchTo(a.uuid); renderAccount(); toast(`Playing as ${account.name}`, true); }
+      catch (e) { toast(cleanErr(e)); }
+    };
+    row.querySelector('.am-out').onclick = async e => {
+      e.stopPropagation(); m.remove();
+      account = await L.account.logout(a.uuid); renderAccount();
+      toast(`Signed out of ${a.name}`, true);
+    };
+    m.appendChild(row);
+  }
+  const add = document.createElement('button');
+  add.className = 'am-add';
+  add.innerHTML = `<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg><span>Add another account</span>`;
+  add.onclick = () => { m.remove(); login(); };
+  m.appendChild(add);
+  $('#account').appendChild(m);
+  setTimeout(() => document.addEventListener('click', function close(e) {
+    if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', close); }
+  }), 0);
 }
 async function login() {
   try {

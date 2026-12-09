@@ -139,10 +139,10 @@ ipcMain.on('win:close', () => win.close());
 
 // ---- settings ----
 // The renderer never sees or writes the account (it holds the Microsoft refresh token).
-const publicSettings = () => { const { account, ...rest } = store.all(); return rest; };
+const publicSettings = () => { const { account, accounts, ...rest } = store.all(); return rest; };
 ipcMain.handle('settings:get', () => ({ ...publicSettings(), defaultGameDir: path.join(userData(), 'minecraft') }));
 ipcMain.handle('settings:set', (_e, patch) => {
-  const { account, ...rest } = patch || {};
+  const { account, accounts, ...rest } = patch || {};
   store.set(rest);
   pack.setLimit(store.get('downloads'));
   return publicSettings();
@@ -214,24 +214,56 @@ const publicAccount = () => {
   return a ? { name: a.name, uuid: a.uuid } : null;
 };
 
+// Every signed-in account is kept in 'accounts'; 'account' is the one in use.
+const allAccounts = () => {
+  let list = store.get('accounts');
+  if (!Array.isArray(list)) { const a = store.get('account'); list = a ? [a] : []; }
+  return list;
+};
+// Saves an account (new or refreshed) into the list, and makes it the one in use when asked.
+function saveAccount(a, use) {
+  const list = allAccounts().filter(x => x.uuid !== a.uuid);
+  list.push(a);
+  const patch = { accounts: list };
+  if (use || (store.get('account') && store.get('account').uuid === a.uuid)) patch.account = a;
+  store.set(patch);
+}
+function accountChanged() {
+  authCache = null;
+  if (skins) { skins.token = null; skins.last = null; }
+  if (store.get('account')) setTimeout(() => sk().warm(), 500);
+}
+
 ipcMain.handle('account:get', () => publicAccount());
+ipcMain.handle('account:list', () => allAccounts().map(a => ({ name: a.name, uuid: a.uuid })));
 
 ipcMain.handle('account:login', async () => {
   const auth = new Auth('select_account');
   const xbox = await auth.launch('electron', { width: 500, height: 650, resizable: false, title: 'Sign in to Microsoft' });
   const mc = await xbox.getMinecraft();
-  store.set({ account: { name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() } });
-  authCache = null;
-  if (skins) { skins.token = null; skins.last = null; }
-  setTimeout(() => sk().warm(), 500);
+  saveAccount({ name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() }, true);
+  accountChanged();
   return publicAccount();
 });
 
-ipcMain.handle('account:logout', () => {
-  store.set({ account: null });
-  authCache = null;
-  if (skins) { skins.token = null; skins.last = null; }
-  return null;
+ipcMain.handle('account:switch', (_e, uuid) => {
+  const a = allAccounts().find(x => x.uuid === uuid);
+  if (!a) throw new Error('That account is not signed in any more.');
+  store.set({ account: a });
+  accountChanged();
+  return publicAccount();
+});
+
+// Signs out one account (the one in use when no id is given); the next one left takes over.
+ipcMain.handle('account:logout', (_e, uuid) => {
+  const cur = store.get('account');
+  const id = uuid || (cur && cur.uuid);
+  const list = allAccounts().filter(x => x.uuid !== id);
+  const patch = { accounts: list };
+  if (!cur || cur.uuid === id) patch.account = list[0] || null;
+  store.set(patch);
+  accountChanged();
+  return publicAccount();
 });
 
 // One sign-in at a time, reused for ten minutes: Microsoft replaces the refresh token on every use,
@@ -247,7 +279,7 @@ async function freshMinecraftAuth() {
       const auth = new Auth('select_account');
       const xbox = await auth.refresh(acc.refreshToken);
       const mc = await xbox.getMinecraft();
-      store.set({ account: { name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() } });
+      saveAccount({ name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() }, true);
       const mclc = mc.mclc();
       authCache = { at: Date.now(), uuid: mc.profile.id, mclc };
       return mclc;

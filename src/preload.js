@@ -27,7 +27,9 @@ contextBridge.exposeInMainWorld('lemon', {
   account: {
     get: () => ipcRenderer.invoke('account:get'),
     login: () => ipcRenderer.invoke('account:login'),
-    logout: () => ipcRenderer.invoke('account:logout'),
+    logout: uuid => ipcRenderer.invoke('account:logout', uuid),
+    list: () => ipcRenderer.invoke('account:list'),
+    switchTo: uuid => ipcRenderer.invoke('account:switch', uuid),
   },
   skins: {
     profile: () => ipcRenderer.invoke('skins:profile'),

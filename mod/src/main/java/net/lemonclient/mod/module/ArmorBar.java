@@ -32,6 +32,37 @@ public final class ArmorBar extends Module {
 	ArmorBar() { super("armorbar", "Armor bar", "Colours the armour above your hearts by material, with trims, shimmer and elytra", "shield", Category.VISUAL, true); INSTANCE = this; }
 	@Override public List<Setting> settings() { return List.of(COLORS, TRIMS, GLINT, ELYTRA); }
 
+	// The trim on the 9x9 armour icon, read off the chestplate item's trim: straps over the shoulders,
+	// flares under the arms and a V across the belt. {x, y, palette shade}, shade 0 is the brightest.
+	private static final int[][] TRIM = {
+		{ 2, 1, 1 }, { 6, 1, 1 }, { 2, 2, 0 }, { 6, 2, 0 }, { 2, 3, 1 }, { 6, 3, 1 }, { 1, 3, 3 }, { 7, 3, 3 },
+		{ 2, 5, 2 }, { 6, 5, 2 }, { 3, 6, 1 }, { 4, 6, 0 }, { 5, 6, 1 },
+	};
+	private static final java.util.Map<String, int[]> PALETTES = new java.util.HashMap<>();
+
+	/** The trim's real colours, from the game's palette for its material (resource packs apply). Null when untrimmed. */
+	private static int[] palette(ItemStack st) {
+		var trim = st.get(DataComponentTypes.TRIM);
+		if (trim == null) return null;
+		var assets = trim.material().value().assets();
+		var eq = st.get(DataComponentTypes.EQUIPPABLE);
+		var key = eq == null ? null : eq.assetId().orElse(null);
+		String suffix = (key == null ? assets.base() : assets.getAssetId(key)).suffix();
+		return PALETTES.computeIfAbsent(suffix, sfx -> {
+			int[] out = new int[8];
+			var rm = net.minecraft.client.MinecraftClient.getInstance().getResourceManager();
+			try (var in = rm.open(Identifier.ofVanilla("textures/trims/color_palettes/" + sfx + ".png"));
+				 var img = net.minecraft.client.texture.NativeImage.read(in)) {
+				for (int i = 0; i < 8; i++) out[i] = 0xFF000000 | img.getColorArgb(Math.min(i, img.getWidth() - 1), 0);
+			} catch (Exception e) {
+				var c = trim.material().value().description().getStyle().getColor();
+				int rgb = c == null ? 0xFFFFFF : c.getRgb();
+				for (int i = 0; i < 8; i++) out[i] = 0xFF000000 | net.lemonclient.mod.ui.Ui.mix(0xFF000000 | rgb, 0xFF000000, i * 0.1f);
+			}
+			return out;
+		});
+	}
+
 	private static int tint(ItemStack st) {
 		String id = Registries.ITEM.getId(st.getItem()).getPath();
 		if (id.startsWith("leather_")) { var d = st.get(DataComponentTypes.DYED_COLOR); return d != null ? 0xFF000000 | d.rgb() : 0xFFB06C3E; }
@@ -81,13 +112,12 @@ public final class ArmorBar extends Module {
 				int a = Math.round(ph * ph * 150);
 				if (a > 4) ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, l * 2 + 1 == total ? HALF : FULL, ix, ry, 9, 9, (a << 24) | 0xE6C8FF);
 			}
-			if (on(TRIMS) && (l * 2 + 1 >= n || owner[l * 2 + 2 < n ? l * 2 + 2 : n - 1] != st)) {
-				// the last icon of each trimmed piece gets a dot in the trim's colour
-				var trim = st.get(DataComponentTypes.TRIM);
-				if (trim != null) {
-					var c = trim.material().value().description().getStyle().getColor();
-					int rgb = c == null ? 0xFFFFFF : c.getRgb();
-					ctx.fill(ix + 6, ry + 6, ix + 8, ry + 8, 0xFF000000 | rgb);
+			if (on(TRIMS)) {
+				// every icon of a trimmed piece carries the trim, laid out like it sits on a chestplate
+				int[] pal = palette(st);
+				if (pal != null) {
+					boolean half = l * 2 + 1 == total;
+					for (int[] px : TRIM) if (!half || px[0] <= 4) ctx.fill(ix + px[0], ry + px[1], ix + px[0] + 1, ry + px[1] + 1, pal[px[2]]);
 				}
 			}
 		}

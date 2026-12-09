@@ -119,6 +119,23 @@ html.anim .nav-sub:not([hidden]) { animation: fade-in var(--t) var(--ease); }
 .account .icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
 .account .icon-btn:hover { background: var(--line-2); color: var(--text); }
 .account .icon-btn svg { width: 16px; height: 16px; }
+.account { position: relative; }
+.account-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 50; padding: 4px; border-radius: var(--r-ctl); background: #18181b; border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); animation: am-in .14s ease-out; }
+@keyframes am-in { from { opacity: 0; transform: translateY(4px); } }
+.am-row { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 6px; border-radius: 6px; cursor: pointer; }
+.am-row:hover { background: rgba(255, 255, 255, .06); }
+.am-row img { width: 20px; height: 20px; image-rendering: pixelated; border-radius: 3px; }
+.am-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-tick { width: 16px; height: 16px; color: var(--accent); visibility: hidden; }
+.am-row.on .am-tick { visibility: visible; }
+.am-tick svg, .am-out svg, .am-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.am-out { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--muted); opacity: 0; }
+.am-row:hover .am-out { opacity: 1; }
+.am-out:hover { background: rgba(255, 255, 255, .08); color: var(--text); }
+.am-add { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 8px; border-radius: 6px; color: var(--muted); }
+.am-add:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+html[data-scheme="light"] .account-menu { background: #fff; border-color: rgba(0, 0, 0, .1); }
+html[data-scheme="light"] .am-row:hover, html[data-scheme="light"] .am-add:hover { background: rgba(0, 0, 0, .05); }
 
 /* ---------- main column ---------- */
 .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
