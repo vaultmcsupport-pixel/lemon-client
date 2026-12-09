@@ -69,7 +69,7 @@ class Instances {
   update(id, patch) {
     const inst = this.get(id);
     if (!inst) throw new Error('Instance not found');
-    const allowed = ['name', 'version', 'loader', 'graphics', 'performance', 'features', 'lastPlayed', 'playMs'];
+    const allowed = ['name', 'version', 'loader', 'graphics', 'performance', 'features', 'lastPlayed', 'playMs', 'removed'];
     for (const k of allowed) if (k in patch) inst[k] = patch[k];
     if ('settings' in patch) inst.settings = cleanSettings(patch.settings);
     if (inst.pack) inst.loader = 'fabric';

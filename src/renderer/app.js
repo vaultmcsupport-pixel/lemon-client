@@ -403,30 +403,64 @@ async function renderDetail(inst) {
   const list = await L.modrinth.installedList(inst.id);
   if (detailId !== inst.id) return;
   $('#d-count').textContent = list.length ? String(list.length) : '';
-  const lemon = list.filter(x => x.pack).length;
-  $('#d-content-hint').textContent = !list.length ? '' : lemon ? `${list.length - lemon} added by you, ${lemon} managed by Lemon Client` : `${list.length} added by you`;
+  const lemon = list.filter(x => x.pack).length, offN = list.filter(x => x.disabled || x.off).length;
+  const hint = $('#d-content-hint');
+  hint.textContent = !list.length ? '' : (lemon ? `${list.length - lemon} added by you, ${lemon} managed by Lemon Client` : `${list.length} added by you`) + (offN ? `, ${offN} off` : '');
+  if ((inst.removed || []).length) {
+    const r = document.createElement('button'); r.className = 'link'; r.textContent = `Restore ${inst.removed.length} removed Lemon mod${inst.removed.length > 1 ? 's' : ''}`;
+    r.onclick = async () => { r.disabled = true; await L.modrinth.restoreLemon(inst.id); inst.removed = []; renderDetail(inst); };
+    hint.append(' ', r);
+  }
   const box = $('#d-content'); box.innerHTML = '';
   if (!list.length) box.innerHTML = `<div class="empty">${fabric ? 'Nothing yet. Lemon mods download when you first press Play' : 'Nothing installed'}</div>`;
+  const search = $('#d-search');
+  search.closest('.c-search').hidden = list.length < 2;
+  const filter = () => {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    for (const row of box.querySelectorAll('.c-row')) { const hit = !q || row.dataset.q.includes(q); row.hidden = !hit; if (hit) shown++; }
+    let none = box.querySelector('.c-none');
+    if (!shown && list.length) { if (!none) { none = document.createElement('div'); none.className = 'empty c-none'; box.appendChild(none); } none.textContent = `Nothing matches "${search.value.trim()}"`; }
+    else if (none) none.remove();
+  };
+  search.oninput = filter;
   for (const it of list) {
     const row = document.createElement('div');
     row.className = 'c-row';
     row.innerHTML = '<div class="slot"></div><div class="c-t"></div>';
     if (it.icon) { const img = document.createElement('img'); img.src = it.icon; img.alt = ''; img.loading = 'lazy'; row.querySelector('.slot').appendChild(img); }
     row.querySelector('.c-t').textContent = it.title;
+    row.dataset.q = String(it.title).toLowerCase();
+    if (it.disabled || it.off) row.classList.add('is-off');
     if (it.off) {
       const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'Off'; tag.title = `${it.off}. It turns back on if this instance goes back to a version it supports`;
       row.appendChild(tag);
     }
     if (it.pack) {
       const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = it.pack === true ? 'Lemon' : 'Required';
+      if (it.pack !== true) tag.title = 'Another mod needs this one';
       row.appendChild(tag);
-    } else {
+    }
+    // on/off: the file stays in the instance, Minecraft just doesn't load it while it's off
+    const sw = document.createElement('label'); sw.className = 'switch'; sw.title = it.off ? it.off : it.disabled ? 'Off. Click to turn it on' : 'On. Click to turn it off';
+    sw.innerHTML = '<input type="checkbox" /><i></i>';
+    const cb = sw.querySelector('input');
+    cb.checked = !it.disabled && !it.off; cb.disabled = !!it.off;
+    cb.setAttribute('aria-label', `${it.title} on or off`);
+    cb.onchange = async () => {
+      try { await L.modrinth.setEnabled(it.id, inst.id, cb.checked); it.disabled = !cb.checked; row.classList.toggle('is-off', !cb.checked); sw.title = cb.checked ? 'On. Click to turn it off' : 'Off. Click to turn it on'; }
+      catch (e) { cb.checked = !cb.checked; toast(cleanErr(e)); }
+    };
+    row.appendChild(sw);
+    if (it.pack !== 'dep') {
       const x = document.createElement('button'); x.className = 'x'; x.innerHTML = ICON_X; x.setAttribute('aria-label', `Remove ${it.title}`);
-      x.onclick = async () => { await L.modrinth.uninstall(it.id, inst.id); renderDetail(inst); };
+      x.title = it.pack === true ? 'Remove. Lemon will not add it back, you can restore it from here' : 'Remove';
+      x.onclick = async () => { await L.modrinth.uninstall(it.id, inst.id); if (it.pack === true) inst.removed = [...new Set([...(inst.removed || []), it.id])]; renderDetail(inst); };
       row.appendChild(x);
     }
     box.appendChild(row);
   }
+  filter();
 }
 $('#d-play').onclick = async () => { if (running) { if (runningId === detailId) stopGame(); return; } await select(detailId); show('home'); play(); };
 $('#d-folder').onclick = () => L.instances.open(detailId);
@@ -595,7 +629,7 @@ function paintKind() {
   $('#n-kind-hint').textContent = {
     pack: 'Performance mods, Graphics API switch, shulker tooltips, sprint indicator, HUD extras, zoom, emotes. Kept up to date for you',
     fabric: 'Fabric with the performance mods. Add your own from Browse',
-    vanilla: 'Plain Minecraft, no mods',
+    vanilla: "Plain Minecraft, no mods. Lemon Client's features need Fabric",
   }[N.kind];
   if (N.kind === 'pack' && packInfo?.recommendedVersion) $('#n-version').value = packInfo.recommendedVersion;
 }

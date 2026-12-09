@@ -351,7 +351,15 @@ ipcMain.handle('modrinth:install', async (_e, { projectId, type, instanceId, ver
     onStatus: t => send('modrinth:status', { projectId, text: t }),
   });
 });
-ipcMain.handle('modrinth:uninstall', (_e, projectId, id) => modrinth.uninstall(projectId, instDir(mustInstance(id))));
+ipcMain.handle('modrinth:uninstall', (_e, projectId, id) => {
+  const inst = mustInstance(id), dir = instDir(inst);
+  const e = modrinth.readIndex(dir)[projectId];
+  // a Lemon mod the player removes stays removed: sync would otherwise put it straight back
+  if (e && e.pack === true) instances.update(id, { removed: [...new Set([...(inst.removed || []), projectId])] });
+  return modrinth.uninstall(projectId, dir);
+});
+ipcMain.handle('mods:setEnabled', (_e, projectId, id, on) => modrinth.setEnabled(projectId, instDir(mustInstance(id)), on));
+ipcMain.handle('mods:restoreLemon', (_e, id) => { instances.update(id, { removed: [] }); return syncInBackground(id); });
 
 // ---- instances ----
 ipcMain.handle('instances:list', () => instances.list().map(i => ({ ...i, path: instDir(i), iconData: iconData(i.id) })));

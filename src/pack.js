@@ -44,7 +44,9 @@ function wanted(m, inst) {
   // pack has none, since Lemon's own mod needs it.
   const own = inst.modpack || inst.imported;
   if (own) return m.mods.filter(x => x.role === 'branding' || (x.name === 'Fabric API' && !own.fabricApi));
+  const removed = new Set(inst.removed || []);
   return m.mods.filter(x => {
+    if (removed.has(x.id)) return false;
     if (x.group === 'core' && inst.performance === false && x.role !== 'branding') return false;
     if (x.group === 'pack' && !inst.pack) return false;
     if (x.feature && inst.features && inst.features[x.feature] === false) return false;
@@ -69,7 +71,7 @@ async function sync(inst, dir, cacheDir, onStatus = () => {}) {
   const m = await manifest(cacheDir);
   const want = wanted(m, inst);
   const wantIds = new Set(want.map(x => x.id));
-  const lemonMod = inst.loader === 'fabric' && LEMON_MOD.versions.includes(inst.version);
+  const lemonMod = inst.loader === 'fabric' && LEMON_MOD.versions.includes(inst.version) && !(inst.removed || []).includes(LEMON_MOD.id);
   if (lemonMod) wantIds.add(LEMON_MOD.id);
   const skipped = [];
 
@@ -141,7 +143,9 @@ async function pruneDeps(dir, onStatus) {
 // copyFile so it also works from inside the packed app.asar.
 function installLemonMod(dir) {
   const buf = fs.readFileSync(LEMON_MOD.src);
-  const dest = path.join(dir, 'mods', LEMON_MOD.file);
+  const cur = modrinth.readIndex(dir)[LEMON_MOD.id];
+  const off = !!(cur && cur.disabled);
+  const dest = path.join(dir, 'mods', LEMON_MOD.file + (off ? '.disabled' : ''));
   let same = false;
   try { same = fs.readFileSync(dest).equals(buf); } catch {}
   if (!same) {
@@ -150,8 +154,9 @@ function installLemonMod(dir) {
     fs.renameSync(dest + '.part', dest);
   }
   const idx = modrinth.readIndex(dir);
-  if (!idx[LEMON_MOD.id] || idx[LEMON_MOD.id].file !== LEMON_MOD.file) {
-    idx[LEMON_MOD.id] = { file: LEMON_MOD.file, folder: 'mods', type: 'mod', title: 'Lemon Client', icon: null, versionId: 'bundled', gameVersion: null, loader: 'fabric', pack: true };
+  const file = LEMON_MOD.file + (off ? '.disabled' : '');
+  if (!idx[LEMON_MOD.id] || idx[LEMON_MOD.id].file !== file) {
+    idx[LEMON_MOD.id] = { file, folder: 'mods', type: 'mod', title: 'Lemon Client', icon: null, versionId: 'bundled', gameVersion: null, loader: 'fabric', pack: true, ...(off ? { disabled: true } : {}) };
     modrinth.writeIndex(dir, idx);
   }
 }

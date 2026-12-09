@@ -168,6 +168,7 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
   try { const p = await get(`${API}/project/${encodeURIComponent(projectId)}`); meta = { title: p.title, icon: p.icon_url || null }; } catch {}
   idx[projectId] = { file: name, folder, type, ...meta, versionId: version.id, gameVersion, loader: type === 'mod' ? loader : null, ...(pack ? { pack } : {}) };
   writeIndex(gameDir, idx);
+  if (old && old.disabled) keepOff(gameDir, projectId);
   installed.push(projectId);
 
   if (type === 'mod') {
@@ -185,10 +186,39 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
 }
 
 // Installed items with display info, newest first.
+// Switches one installed file on or off. Off renames it to .disabled, so it stays in the
+// instance but Minecraft doesn't load it.
+function setEnabled(projectId, gameDir, on) {
+  const idx = readIndex(gameDir);
+  const e = idx[projectId];
+  if (!e) throw new Error('That is not installed any more');
+  if (e.off && on) throw new Error(`${e.off}, so it can't be turned on`);
+  const dir = path.join(gameDir, e.folder);
+  const base = e.file.replace(/\.disabled$/, '');
+  const want = on ? base : base + '.disabled';
+  if (want !== e.file) {
+    try { fs.renameSync(path.join(dir, e.file), path.join(dir, want)); }
+    catch (err) { if (err.code !== 'ENOENT') throw new Error('Could not switch it. Close Minecraft and try again'); }
+    e.file = want;
+  }
+  if (on) delete e.disabled; else e.disabled = true;
+  writeIndex(gameDir, idx);
+  return !!on;
+}
+// After a reinstall or update, a file the player had switched off stays off.
+function keepOff(gameDir, projectId) {
+  const idx = readIndex(gameDir);
+  const e = idx[projectId];
+  if (!e || e.file.endsWith('.disabled')) return;
+  try { fs.renameSync(path.join(gameDir, e.folder, e.file), path.join(gameDir, e.folder, e.file + '.disabled')); e.file += '.disabled'; } catch {}
+  e.disabled = true;
+  writeIndex(gameDir, idx);
+}
+
 function installedList(gameDir) {
   const idx = readIndex(gameDir);
   return installedIds(gameDir).reverse().map(id => ({
-    id, title: idx[id].title || idx[id].file, icon: idx[id].icon || null, type: idx[id].type || 'mod', pack: idx[id].pack || null, off: idx[id].off || null,
+    id, title: idx[id].title || idx[id].file, icon: idx[id].icon || null, type: idx[id].type || 'mod', pack: idx[id].pack || null, off: idx[id].off || null, disabled: !!idx[id].disabled,
   }));
 }
 
@@ -273,4 +303,4 @@ async function installPack(pack, gameDir, onStatus = () => {}) {
   return { files: files.length, fabricApi };
 }
 
-module.exports = { project, allVersions, packVersion, readPack, installPack, search, versions, versionById, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };
+module.exports = { setEnabled, keepOff, project, allVersions, packVersion, readPack, installPack, search, versions, versionById, install, uninstall, installedIds, installedList, pickVersion, readIndex, writeIndex, get, API };

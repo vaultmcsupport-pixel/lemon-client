@@ -126,6 +126,7 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
   const name = await download(f, path.join(gameDir, folder), m.name);
   idx[key] = { file: name, folder, type, title: m.name, icon: m.logo?.thumbnailUrl || null, versionId: 'cf:' + f.id, gameVersion, loader: type === 'mod' ? loader : null, source: 'curseforge' };
   modrinth.writeIndex(gameDir, idx);
+  if (old && old.disabled) modrinth.keepOff(gameDir, key);
   const installed = [key];
 
   if (type === 'mod') {

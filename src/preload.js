@@ -67,6 +67,8 @@ contextBridge.exposeInMainWorld('lemon', {
     project: id => ipcRenderer.invoke('modrinth:project', id),
     allVersions: id => ipcRenderer.invoke('modrinth:allVersions', id),
     uninstall: (projectId, id) => ipcRenderer.invoke('modrinth:uninstall', projectId, id),
+    setEnabled: (projectId, id, on) => ipcRenderer.invoke('mods:setEnabled', projectId, id, on),
+    restoreLemon: id => ipcRenderer.invoke('mods:restoreLemon', id),
     cfHasKey: () => ipcRenderer.invoke('curseforge:hasKey'),
   },
   onModrinthStatus: on('modrinth:status'),
