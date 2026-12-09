@@ -188,7 +188,7 @@ async function install({ projectId, type, gameVersion, loader, gameDir, onStatus
 function installedList(gameDir) {
   const idx = readIndex(gameDir);
   return installedIds(gameDir).reverse().map(id => ({
-    id, title: idx[id].title || idx[id].file, icon: idx[id].icon || null, type: idx[id].type || 'mod', pack: idx[id].pack || null,
+    id, title: idx[id].title || idx[id].file, icon: idx[id].icon || null, type: idx[id].type || 'mod', pack: idx[id].pack || null, off: idx[id].off || null,
   }));
 }
 

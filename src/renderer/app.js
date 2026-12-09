@@ -413,6 +413,10 @@ async function renderDetail(inst) {
     row.innerHTML = '<div class="slot"></div><div class="c-t"></div>';
     if (it.icon) { const img = document.createElement('img'); img.src = it.icon; img.alt = ''; img.loading = 'lazy'; row.querySelector('.slot').appendChild(img); }
     row.querySelector('.c-t').textContent = it.title;
+    if (it.off) {
+      const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'Off'; tag.title = `${it.off}. It turns back on if this instance goes back to a version it supports`;
+      row.appendChild(tag);
+    }
     if (it.pack) {
       const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = it.pack === true ? 'Lemon' : 'Required';
       row.appendChild(tag);

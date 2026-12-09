@@ -440,6 +440,37 @@ ipcMain.handle('instances:update', (_e, id, patch) => {
   return inst;
 });
 
+// Mods, resource packs and shaders the player added follow the instance's Minecraft version:
+// after the version changes, each one is swapped for its build for the new version. A mod with
+// no build for it is switched off (renamed .disabled) so it can't crash the game; it comes back
+// by itself if the instance returns to a version it has.
+async function matchVersions(inst, dir, onStatus = () => {}) {
+  const out = { updated: [], off: [] };
+  for (const [id, e] of Object.entries(modrinth.readIndex(dir))) {
+    if (e.pack || !e.gameVersion || e.gameVersion === inst.version) continue; // Lemon's own mods: pack.sync
+    if (e.type === 'mod' && inst.loader !== 'fabric') continue;
+    const name = e.title || e.file;
+    try {
+      onStatus(`Matching ${name} to ${inst.version}`);
+      await src(id).install({ projectId: id, type: e.type, gameVersion: inst.version, loader: 'fabric', gameDir: dir, onStatus });
+      out.updated.push(name);
+    } catch (err) {
+      // only a real "no build for this version", never a network error, switches a mod off
+      if (!/^No version|has no Fabric file/.test(err.message || '')) { console.error('match', id, err); continue; }
+      const idx = modrinth.readIndex(dir), cur = idx[id];
+      if (!cur) continue;
+      if (cur.type === 'mod' && !cur.file.endsWith('.disabled')) {
+        try { fs.renameSync(path.join(dir, cur.folder, cur.file), path.join(dir, cur.folder, cur.file + '.disabled')); cur.file += '.disabled'; } catch {}
+      }
+      cur.gameVersion = inst.version;
+      cur.off = `No version for ${inst.version}`;
+      modrinth.writeIndex(dir, idx);
+      out.off.push(name);
+    }
+  }
+  return out;
+}
+
 // ---- pack sync outside of launching ----
 // One sync per instance at a time; never while a game runs, because Windows keeps its jars locked.
 const syncing = new Map();
@@ -450,6 +481,7 @@ function syncInBackground(id) {
     if (!inst || inst.loader !== 'fabric' || gameRunning) return;
     try {
       await pack.sync(inst, instDir(inst), userData(), text => send('pack:sync', { id, text }));
+      await matchVersions(inst, instDir(inst), text => send('pack:sync', { id, text }));
     } catch (e) { console.error('pack sync', e); }
     send('pack:synced', { id });
   })().finally(() => syncing.delete(id));
@@ -524,6 +556,8 @@ ipcMain.handle('game:launch', async (_e, instanceId, world) => {
       await syncing.get(inst.id);
       const r = await pack.sync(inst, dir, userData(), t => send('launch:status', { stage: 'mods', text: t }));
       if (r.skipped.length) send('launch:log', `Lemon: not available for ${versionId}: ${r.skipped.join(', ')}\n`);
+      const m = await matchVersions(inst, dir, t => send('launch:status', { stage: 'mods', text: t }));
+      if (m.off.length) send('launch:log', `Lemon: switched off, no version for ${versionId}: ${m.off.join(', ')}\n`);
       pack.writeBranding(dir, versionId);
     }
 
