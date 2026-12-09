@@ -21,6 +21,12 @@ jobs:
       - run: npm ci
       # Build only. electron-builder's own publisher can create the same release
       # twice in a race, which breaks the update feed, so upload in one step below.
+      # The CurseForge key lives only in the repo secret and is baked into the build here, never committed.
+      - name: CurseForge key
+        shell: bash
+        env:
+          CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: node -e "require('fs').writeFileSync('src/cf-key.json', JSON.stringify({ key: process.env.CF_KEY || '' }))"
       - run: npx electron-builder --win --publish never
       - name: Publish release
         shell: bash

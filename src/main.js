@@ -289,7 +289,10 @@ ipcMain.on('update:install', () => updater.install());
 
 // ---- Modrinth browser ----
 const curseforge = require('./curseforge');
-curseforge.setKeySource(() => store.get('cfKey') || process.env.CURSEFORGE_API_KEY || '');
+// A key in Settings wins; otherwise the one baked into release builds (see release.yml).
+let builtInCfKey = '';
+try { builtInCfKey = require('./cf-key.json').key || ''; } catch {}
+curseforge.setKeySource(() => store.get('cfKey') || builtInCfKey || process.env.CURSEFORGE_API_KEY || '');
 // Browse talks to Modrinth or CurseForge; CurseForge ids carry a "cf:" prefix, so every other call routes itself.
 const src = id => (curseforge.isCf(id) ? curseforge : modrinth);
 ipcMain.handle('curseforge:hasKey', () => curseforge.hasKey());
