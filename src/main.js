@@ -239,7 +239,7 @@ ipcMain.handle('account:list', () => allAccounts().map(a => ({ name: a.name, uui
 
 ipcMain.handle('account:login', async () => {
   const auth = new Auth('select_account');
-  const xbox = await auth.launch('electron', { width: 500, height: 650, resizable: false, title: 'Sign in to Microsoft' });
+  const xbox = await require('./mslogin').login(auth);
   const mc = await xbox.getMinecraft();
   saveAccount({ name: mc.profile.name, uuid: mc.profile.id, refreshToken: xbox.save() }, true);
   accountChanged();
