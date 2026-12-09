@@ -49,7 +49,10 @@ public final class BossBarModule extends HudModule {
 		return out;
 	}
 
-	private int rowH() { return (on(TEXT) ? 10 : 0) + (on(BAR) ? (choice(STYLE) == 3 ? 3 : 6) : 0) + 4; }
+	private int rowH() {
+		if (choice(STYLE) == 0) return (on(TEXT) ? 9 : 0) + (on(BAR) ? 5 : 0) + 5;
+		return (on(TEXT) ? 10 : 0) + (on(BAR) ? (choice(STYLE) == 3 ? 3 : 6) : 0) + 4;
+	}
 
 	@Override public int width(MinecraftClient mc, boolean preview) {
 		List<Bar> l = list(preview);
@@ -68,7 +71,7 @@ public final class BossBarModule extends HudModule {
 		if (state().x >= 0) return super.x(sw);
 		return (sw - width(MinecraftClient.getInstance(), false) * state().scale) / 2f;
 	}
-	@Override public float y(int sh) { return state().y >= 0 ? super.y(sh) : 2; }
+	@Override public float y(int sh) { return state().y >= 0 ? super.y(sh) : choice(STYLE) == 0 ? 3 : 2; }
 
 	private Text label(Bar b) {
 		return on(PERCENT) ? b.name.copy().append(Text.literal("  " + Math.round(b.p * 100) + "%")) : b.name;
@@ -79,6 +82,17 @@ public final class BossBarModule extends HudModule {
 			case PINK -> 0xFFEC00B8; case BLUE -> 0xFF00B7EC; case RED -> 0xFFEC3500; case GREEN -> 0xFF1DEC00;
 			case YELLOW -> 0xFFE9EC00; case PURPLE -> 0xFF7B00EC; default -> 0xFFECECEC;
 		};
+	}
+
+	private void vanillaBar(DrawContext ctx, Bar b, int width, String part) {
+		var pipe = net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED;
+		// custom colour: the white bar tinted, otherwise the bar's own colour
+		boolean tint = on(CUSTOM);
+		String colour = tint ? "white" : b.color.name().toLowerCase(java.util.Locale.ROOT);
+		int c = tint ? colorOf(BAR_COLOR) | 0xFF000000 : -1;
+		ctx.drawGuiTexture(pipe, net.minecraft.util.Identifier.ofVanilla("boss_bar/" + colour + "_" + part), 182, 5, 0, 0, 0, 0, width, 5, c);
+		String notch = switch (b.style) { case NOTCHED_6 -> "6"; case NOTCHED_10 -> "10"; case NOTCHED_12 -> "12"; case NOTCHED_20 -> "20"; default -> null; };
+		if (notch != null) ctx.drawGuiTexture(pipe, net.minecraft.util.Identifier.ofVanilla("boss_bar/notched_" + notch + "_" + part), 182, 5, 0, 0, 0, 0, width, 5);
 	}
 
 	@Override
@@ -92,8 +106,9 @@ public final class BossBarModule extends HudModule {
 		for (Bar b : l) {
 			if (on(TEXT)) {
 				Text t = label(b);
-				ctx.drawText(tr, t, (w - tr.getWidth(t)) / 2, y + 1, s.color, s.shadow);
-				y += 10;
+				// vanilla: white with a shadow, exactly like the game draws it
+				if (style == 0) { ctx.drawTextWithShadow(tr, t, (w - tr.getWidth(t)) / 2, y, -1); y += 9; }
+				else { ctx.drawText(tr, t, (w - tr.getWidth(t)) / 2, y + 1, s.color, s.shadow); y += 10; }
 			}
 			if (on(BAR)) {
 				int bx = (w - len) / 2, bh = style == 3 ? 3 : style == 0 ? 5 : 6;
@@ -101,12 +116,14 @@ public final class BossBarModule extends HudModule {
 				int track = Math.round(value(BG_ALPHA) / 100f * 255) << 24;
 				int fillW = Math.round(len * Math.max(0, Math.min(1, b.p)));
 				switch (style) {
-					case 0 -> { // vanilla look: dark track, darker edge, notches for segmented bars
-						ctx.fill(bx, y, bx + len, y + bh, 0xFF000000 | Ui.mix(col, 0xFF000000, 0.75f) & 0xFFFFFF);
-						ctx.fill(bx, y, bx + fillW, y + bh, col);
-						ctx.fill(bx, y + bh - 1, bx + fillW, y + bh, Ui.mix(col, 0xFF000000, 0.35f));
-						int notches = switch (b.style) { case NOTCHED_6 -> 6; case NOTCHED_10 -> 10; case NOTCHED_12 -> 12; case NOTCHED_20 -> 20; default -> 0; };
-						for (int i = 1; i < notches; i++) { int nx = bx + len * i / notches; ctx.fill(nx, y, nx + 1, y + bh, 0x88000000); }
+					case 0 -> { // the game's own boss bar sprites (so resource packs apply too), stretched to the chosen length
+						ctx.getMatrices().pushMatrix();
+						ctx.getMatrices().translate(bx, y);
+						ctx.getMatrices().scale(len / 182f, 1f);
+						vanillaBar(ctx, b, 182, "background");
+						int vw = Math.round(182 * Math.max(0, Math.min(1, b.p)));
+						if (vw > 0) vanillaBar(ctx, b, vw, "progress");
+						ctx.getMatrices().popMatrix();
 					}
 					case 1, 3 -> { ctx.fill(bx, y, bx + len, y + bh, track); ctx.fill(bx, y, bx + fillW, y + bh, col); }
 					default -> { Ui.round(ctx, bx, y, bx + len, y + bh, 3, track); if (fillW > 0) Ui.round(ctx, bx, y, bx + Math.max(6, fillW), y + bh, 3, col); }
