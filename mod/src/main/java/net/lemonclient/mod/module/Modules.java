@@ -57,15 +57,38 @@ public final class Modules {
 		add(new CoordsHud());
 		add(new CompassHud());
 		add(new PingHud());
-		add(new Text("speed", "Speed", "How fast you move, in blocks per second", "wind", Category.HUD, false, 0.006f, 0.21f) {
+		add(new Text("speed", "Momentum", "How fast you are moving, like 9.2 m/s", "wind", Category.HUD, false, 0.006f, 0.21f) {
+			private final Setting UNIT = Module.choice("unit", "Unit", 0, "m/s", "b/s", "km/h", "mph");
+			private final Setting VERTICAL = Module.toggle("vertical", "Count up and down movement", false);
+			private final Setting DECIMALS = Module.slider("decimals", "Decimals", 0, 2, 1, 1, "");
+			private final Setting SMOOTH = Module.slider("smooth", "Smoothing", 1, 20, 1, 5, " ticks");
+			private final Setting UNIT_ON = Module.toggle("showunit", "Show unit", true);
+			private final Setting ICON = Module.toggle("icon", "Feather icon", true);
+			private final double[] hist = new double[20];
+			private int n, lastAge = -1;
+			private Vec3d last;
+			@Override public List<Setting> settings() { return List.of(UNIT, VERTICAL, DECIMALS, SMOOTH, UNIT_ON, ICON); }
 			@Override protected String text(MinecraftClient mc) {
-				if (mc.player == null) return null;
-				Vec3d v = mc.player.getVelocity();
-				return String.format("%.1f", Math.sqrt(v.x * v.x + v.z * v.z) * 20);
+				if (mc.player == null) { last = null; return null; }
+				int age = mc.player.age;
+				if (age != lastAge) {
+					Vec3d p = mc.player.getEntityPos();
+					if (last != null && age == lastAge + 1) {
+						double dx = p.x - last.x, dy = on(VERTICAL) ? p.y - last.y : 0, dz = p.z - last.z;
+						double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+						hist[n++ % hist.length] = d > 10 ? 0 : d; // teleports do not count
+					}
+					last = p; lastAge = age;
+				}
+				int k = Math.max(1, Math.min(hist.length, Math.round(value(SMOOTH)))), c = Math.min(k, n);
+				double sum = 0; for (int i = 1; i <= c; i++) sum += hist[((n - i) % hist.length + hist.length) % hist.length];
+				double bps = c == 0 ? 0 : sum / c * 20;
+				double v = switch (choice(UNIT)) { case 2 -> bps * 3.6; case 3 -> bps * 2.236936; default -> bps; };
+				return String.format(Locale.ENGLISH, "%." + Math.round(value(DECIMALS)) + "f", v);
 			}
-			@Override protected String sample() { return "5.6"; }
-			@Override protected String label() { return "b/s"; }
-			@Override protected ItemStack item(MinecraftClient mc) { return FEATHER; }
+			@Override protected String sample() { return "9.2"; }
+			@Override protected String label() { return on(UNIT_ON) ? new String[] { "m/s", "b/s", "km/h", "mph" }[Math.max(0, Math.min(3, choice(UNIT)))] : null; }
+			@Override protected ItemStack item(MinecraftClient mc) { return on(ICON) ? FEATHER : null; }
 		});
 		add(new Text("clock", "Clock", "Real-world time", "clock", Category.HUD, false, 0.92f, 0.01f) {
 			private final Setting H24 = Module.toggle("h24", "24-hour time", true), SECONDS = Module.toggle("seconds", "Show seconds", false),
