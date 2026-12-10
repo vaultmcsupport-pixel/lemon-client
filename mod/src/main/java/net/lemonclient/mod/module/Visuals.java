@@ -8,7 +8,7 @@ import net.minecraft.util.Mth;
 public final class Visuals {
 	private Visuals() {}
 
-	public static Module NO_HURT_SHAKE, NO_VIGNETTE, CLEAR_WEATHER, SHULKER_PREVIEW;
+	public static Module NO_HURT_SHAKE, NO_VIGNETTE, CLEAR_WEATHER, ALWAYS_RAIN, SHULKER_PREVIEW;
 	public static Zoom ZOOM;
 	public static LowFire LOW_FIRE;
 	public static LowShield LOW_SHIELD;
@@ -37,6 +37,7 @@ public final class Visuals {
 		RING = (FollowRing) add.apply(new FollowRing());
 		Tweaks.init(add);
 		CLEAR_WEATHER = add.apply(new Module("clearweather", "Clear weather", "Hides rain, snow and storm darkness on your screen only", "sparkles", Module.Category.VISUAL, false) {});
+		ALWAYS_RAIN = add.apply(new Module("alwaysrain", "Rain 24/7", "Rain on your screen all the time, in every biome. Snow and deserts get rain too. Clear weather wins if both are on", "wind", Module.Category.VISUAL, false) {});
 		SHULKER_PREVIEW = add.apply(new Module("shulkerpreview", "Shulker preview", "Shows what is inside a shulker box when you hover it", "box", Module.Category.UTILITY, true) {});
 	}
 

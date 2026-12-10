@@ -50,6 +50,7 @@ public final class LemonClient implements ClientModInitializer {
 		HudElementRegistry.addLast(id("onepixelfire"), (ctx, tick) -> net.lemonclient.mod.module.Visuals.LowFire.drawStrip(ctx));
 		net.lemonclient.mod.render.WorldFx.init();
 		ServerPin.init();
+		if (System.getProperty("lemon.test") != null) try { Class.forName("net.lemonclient.mod.LemonTest").getMethod("init").invoke(null); } catch (Throwable ignored) {} // test hook; LemonTest is only in -PlemonTest builds
 		// media buttons can be clicked while chat frees the mouse
 		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
 			if (screen instanceof net.minecraft.client.gui.screens.TitleScreen && !(screen instanceof net.lemonclient.mod.ui.LemonTitleScreen)) {
