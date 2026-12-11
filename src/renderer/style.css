@@ -909,8 +909,7 @@ html[data-scheme="light"] .rail .nav.active, html[data-scheme="light"] .rail .na
 
 /* servers: flat rows with the player count as the headline number */
 .server::before { display: none; }
-.server { background: rgba(var(--bg-rgb), .62); border-left: 3px solid var(--line-2); min-height: 96px; }
-.server:has(.server-status.on) { border-left-color: var(--pos); }
+.server { background: rgba(var(--bg-rgb), .62); min-height: 96px; }
 .server-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .server-name { font-size: 18px; line-height: 24px; -webkit-line-clamp: 1; }
 .server-sub { font-size: 13px; line-height: 18px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

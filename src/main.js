@@ -573,12 +573,12 @@ ipcMain.handle('news:list', async () => {
   if (!newsCache) try { newsCache = JSON.parse(fs.readFileSync(newsFile(), 'utf8')); } catch {}
   if (newsCache && Date.now() - newsCache.at < 15 * 60000) return newsCache.v;
   try {
-    const res = await fetch('https://api.github.com/repos/vaultmcsupport-pixel/lemon-client/releases?per_page=4', { headers: { 'User-Agent': `LemonClient/${app.getVersion()}`, Accept: 'application/vnd.github+json' } });
+    const res = await fetch('https://api.github.com/repos/vaultmcsupport-pixel/lemon-client/releases?per_page=6', { headers: { 'User-Agent': `LemonClient/${app.getVersion()}`, Accept: 'application/vnd.github+json' } });
     if (!res.ok) throw new Error(String(res.status));
     const H = { 'User-Agent': `LemonClient/${app.getVersion()}`, Accept: 'application/vnd.github+json' };
-    const rel = (await res.json()).filter(r => !r.draft).slice(0, 3);
+    const rel = (await res.json()).filter(r => !r.draft).slice(0, 6);
     // Release notes are empty; the tagged commit's subject says what changed.
-    const v = await Promise.all(rel.map(async r => {
+    const all = await Promise.all(rel.map(async r => {
       let title = String(r.body || '').split(String.fromCharCode(10))[0].trim();
       if (!title || /^Lemon Client v?[\d.]+$/.test(title)) {
         try { const c = await (await fetch(`https://api.github.com/repos/vaultmcsupport-pixel/lemon-client/commits/${encodeURIComponent(r.tag_name)}`, { headers: H })).json(); title = String(c.commit?.message || '').split(String.fromCharCode(10))[0]; } catch {}
@@ -586,6 +586,8 @@ ipcMain.handle('news:list', async () => {
       title = title.replace(/^v?\d+(\.\d+)+:\s*/, '') || 'Lemon Client ' + r.tag_name;
       return { version: r.tag_name, title, date: r.published_at, url: r.html_url };
     }));
+    // Releases whose commit is marked [quiet] (small tweaks) stay out of What's new.
+    const v = all.filter(n => !/^\[quiet\]/i.test(n.title)).slice(0, 3);
     newsCache = { at: Date.now(), v };
     try { fs.writeFileSync(newsFile(), JSON.stringify(newsCache)); } catch {}
     return v;
