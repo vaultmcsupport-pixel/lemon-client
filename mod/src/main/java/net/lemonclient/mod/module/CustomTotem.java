@@ -1,0 +1,102 @@
+package net.lemonclient.mod.module;
+
+import net.minecraft.client.Minecraft;
+
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Custom totem: any picture becomes your Totem of Undying, in hand, in the inventory and in the pop
+ * animation. Lemon writes a tiny resource pack (resourcepacks/LemonTotem) with the picture as the
+ * totem texture and turns it on. Only you see it.
+ */
+public final class CustomTotem extends Module {
+	public static CustomTotem INSTANCE;
+	public static final Setting PICK = toggle("pick", "Choose image", false).icon("search");
+	static final String DIR = "LemonTotem", ID = "file/" + DIR;
+	private static volatile boolean picking;
+
+	CustomTotem() {
+		super("customtotem", "Custom totem", "Upload any picture (PNG, JPG, GIF) and it becomes your totem. Only you can see it", "heart", Category.VISUAL, false);
+		INSTANCE = this;
+	}
+
+	@Override public List<Setting> settings() { return List.of(PICK); }
+
+	@Override protected void onToggle(boolean on) {
+		Minecraft mc = Minecraft.getInstance();
+		if (on && !Files.exists(texture(mc))) { pick(mc); return; }
+		apply(mc, on);
+	}
+
+	public void tick(Minecraft mc) {
+		if (on(PICK)) { setValue(PICK, 0); pick(mc); }
+	}
+
+	static Path pack(Minecraft mc) { return mc.gameDirectory.toPath().resolve("resourcepacks").resolve(DIR); }
+	static Path texture(Minecraft mc) { return pack(mc).resolve("assets/minecraft/textures/item/totem_of_undying.png"); }
+
+	/** Opens the system file picker off the game thread, then installs the picture. */
+	private void pick(Minecraft mc) {
+		if (picking) return;
+		picking = true;
+		Thread t = new Thread(() -> {
+			try {
+				String f = chooseFile();
+				if (f == null) return;
+				BufferedImage src = javax.imageio.ImageIO.read(Path.of(f).toFile());
+				if (src == null) { net.lemonclient.mod.LemonClient.LOG.warn("Custom totem: {} is not a picture", f); return; }
+				write(mc, src);
+				mc.execute(() -> { if (!enabled()) { state().enabled = true; net.lemonclient.mod.Config.save(); } apply(mc, true); });
+			} catch (Throwable e) {
+				net.lemonclient.mod.LemonClient.LOG.warn("Custom totem: could not load the picture", e);
+			} finally { picking = false; }
+		}, "Lemon totem picker");
+		t.setDaemon(true); t.start();
+	}
+
+	/** Centre-crops to a square, scales to 128 px and writes the pack. */
+	private static void write(Minecraft mc, BufferedImage src) throws Exception {
+		int s = Math.min(src.getWidth(), src.getHeight()), n = 128;
+		BufferedImage out = new BufferedImage(n, n, BufferedImage.TYPE_INT_ARGB);
+		var g = out.createGraphics();
+		g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+		g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+		g.drawImage(src, 0, 0, n, n, (src.getWidth() - s) / 2, (src.getHeight() - s) / 2, (src.getWidth() + s) / 2, (src.getHeight() + s) / 2, null);
+		g.dispose();
+		Path tex = texture(mc);
+		Files.createDirectories(tex.getParent());
+		javax.imageio.ImageIO.write(out, "png", tex.toFile());
+		int fmt = net.minecraft.SharedConstants.getCurrentVersion().packVersion(net.minecraft.server.packs.PackType.CLIENT_RESOURCES).major();
+		Files.writeString(pack(mc).resolve("pack.mcmeta"), "{\"pack\":{\"description\":\"Lemon Client custom totem\",\"pack_format\":" + fmt
+			+ ",\"min_format\":" + fmt + ",\"max_format\":" + fmt + "}}");
+	}
+
+	/** Puts the pack on top of the player's packs (or takes it off) and reloads textures. */
+	private static void apply(Minecraft mc, boolean on) {
+		var repo = mc.getResourcePackRepository();
+		repo.reload();
+		List<String> sel = new ArrayList<>(repo.getSelectedIds());
+		sel.remove(ID);
+		if (on && repo.getAvailableIds().contains(ID)) sel.add(ID);
+		if (sel.equals(new ArrayList<>(repo.getSelectedIds()))) { if (on) mc.reloadResourcePacks(); return; }
+		repo.setSelected(sel);
+		mc.options.updateResourcePacks(repo);
+	}
+
+	/** The Windows file picker, through PowerShell, so it works on every Minecraft version. */
+	private static String chooseFile() throws Exception {
+		if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) return null;
+		String ps = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;$d=New-Object System.Windows.Forms.OpenFileDialog;"
+			+ "$d.Title='Pick your totem picture';$d.Filter='Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp';"
+			+ "$o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true};"
+			+ "if($d.ShowDialog($o) -eq 'OK'){[Console]::Out.Write($d.FileName)}";
+		Process p = new ProcessBuilder("powershell", "-NoProfile", "-STA", "-Command", ps).redirectErrorStream(true).start();
+		String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+		p.waitFor();
+		return out.isEmpty() || !Files.isRegularFile(Path.of(out)) ? null : out;
+	}
+}

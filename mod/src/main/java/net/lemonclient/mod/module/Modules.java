@@ -142,6 +142,7 @@ public final class Modules {
 		add(new ScoreboardHud());
 		add(new BossBarModule());
 		add(new MotionBlur());
+		add(new CustomTotem());
 		add(new TitleMenu());
 		Visuals.init(Modules::add);
 		add(new Text("server", "Server address", "The server you are playing on", "globe", Category.HUD, false, 0.42f, 0.01f) {

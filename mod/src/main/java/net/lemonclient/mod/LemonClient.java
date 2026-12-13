@@ -77,6 +77,7 @@ public final class LemonClient implements ClientModInitializer {
 			if (net.lemonclient.mod.module.MediaHud.INSTANCE != null) net.lemonclient.mod.module.MediaHud.INSTANCE.tick(client);
 			if (net.lemonclient.mod.module.Tweaks.SNAPLOOK != null) net.lemonclient.mod.module.Tweaks.SNAPLOOK.tick(client);
 			net.lemonclient.mod.render.Extras.tick(client);
+			if (net.lemonclient.mod.module.CustomTotem.INSTANCE != null) net.lemonclient.mod.module.CustomTotem.INSTANCE.tick(client);
 			if (net.lemonclient.mod.module.AttackIndicatorHud.INSTANCE != null) net.lemonclient.mod.module.AttackIndicatorHud.INSTANCE.tick(client);
 			while (menuKey.consumeClick()) {
 				if (client.screen == null) client.setScreen(new LemonMenuScreen(null));
