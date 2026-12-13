@@ -26,6 +26,7 @@
     "VignetteMixin",
     "ClearWeatherMixin",
     "AlwaysRainMixin",
+    "TotemPoseMixin",
     "ZoomMouseMixin",
     "InteractionManagerAccessor", "HudControlMixin", "BossBarHudMixin", "RenderLayerInvoker", "ServerPinScreenMixin", "ServerPinEntryMixin", "ArmorBarMixin",
     "FovMixin", "FovSmoothMixin", "FogMixin", "TimeMixin", "HitboxMixin", "SnaplookCameraMixin", "NickHiderMixin", "NickSkinMixin"

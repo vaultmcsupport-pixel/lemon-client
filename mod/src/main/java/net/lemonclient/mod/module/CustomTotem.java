@@ -16,6 +16,12 @@ import java.util.List;
 public final class CustomTotem extends Module {
 	public static CustomTotem INSTANCE;
 	public static final Setting PICK = toggle("pick", "Choose image", false).icon("search");
+	public static final Setting FACE = toggle("face", "Face you", true).icon("smile");
+	public static final Setting SIZE = new Setting("size", "search", "Size", 0.3f, 2.5f, 0.05f, 1f, "x");
+	public static final Setting X = new Setting("x", "move", "Left / right", -1f, 1f, 0.02f, 0f, "");
+	public static final Setting Y = new Setting("y", "move", "Up / down", -1f, 1f, 0.02f, 0f, "");
+	public static final Setting MOTION = choice("motion", "Motion", 0, "None", "Float", "Sway", "Spin", "Bounce");
+	public static final Setting SPEED = new Setting("speed", "timer", "Motion speed", 0.2f, 3f, 0.1f, 1f, "x");
 	static final String DIR = "LemonTotem", ID = "file/" + DIR;
 	private static volatile boolean picking;
 
@@ -24,7 +30,7 @@ public final class CustomTotem extends Module {
 		INSTANCE = this;
 	}
 
-	@Override public List<Setting> settings() { return List.of(PICK); }
+	@Override public List<Setting> settings() { return List.of(PICK, FACE, SIZE, X, Y, MOTION, SPEED); }
 
 	@Override protected void onToggle(boolean on) {
 		Minecraft mc = Minecraft.getInstance();
@@ -34,12 +40,13 @@ public final class CustomTotem extends Module {
 
 	private boolean upgraded;
 	public void tick(Minecraft mc) {
+		if (!ready && enabled()) try { ready = Files.readString(pack(mc).resolve("assets/minecraft/models/item/totem_of_undying.json")).equals(MODEL); } catch (Exception ignored) {}
 		if (on(PICK)) { setValue(PICK, 0); pick(mc); }
 		// Packs made by the first version have vanilla's extruded model: give them the flat card once.
 		if (!upgraded && mc.player != null) {
 			upgraded = true;
 			Path m = pack(mc).resolve("assets/minecraft/models/item/totem_of_undying.json");
-			if (enabled() && Files.exists(texture(mc)) && !Files.exists(m)) { writeModel(mc); mc.reloadResourcePacks(); }
+			try { if (enabled() && Files.exists(texture(mc)) && !(Files.exists(m) && Files.readString(m).equals(MODEL))) { writeModel(mc); mc.reloadResourcePacks(); } } catch (Exception ignored) {}
 		}
 	}
 
@@ -90,10 +97,11 @@ public final class CustomTotem extends Module {
 		+ "\"display\":{\"ground\":{\"rotation\":[0,0,0],\"translation\":[0,2,0],\"scale\":[0.5,0.5,0.5]},"
 		+ "\"head\":{\"rotation\":[0,180,0],\"translation\":[0,13,7],\"scale\":[1,1,1]},"
 		+ "\"thirdperson_righthand\":{\"rotation\":[0,0,0],\"translation\":[0,3,1],\"scale\":[0.55,0.55,0.55]},"
-		+ "\"firstperson_righthand\":{\"rotation\":[0,-90,25],\"translation\":[1.13,3.2,1.13],\"scale\":[0.68,0.68,0.68]},"
+		+ "\"firstperson_righthand\":{\"rotation\":[0,0,0],\"translation\":[0,0,0],\"scale\":[1,1,1]},"
 		+ "\"fixed\":{\"rotation\":[0,180,0],\"scale\":[1,1,1]}}}";
 
 	private static void writeModel(Minecraft mc) {
+		ready = true;
 		try {
 			Path m = pack(mc).resolve("assets/minecraft/models/item/totem_of_undying.json");
 			if (Files.exists(m) && Files.readString(m).equals(MODEL)) return;
@@ -126,5 +134,29 @@ public final class CustomTotem extends Module {
 		String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
 		p.waitFor();
 		return out.isEmpty() || !Files.isRegularFile(Path.of(out)) ? null : out;
+	}
+
+	/** True while our flat totem model is in use, so the first-person transform is ours to apply. */
+	public static boolean active() { return INSTANCE != null && INSTANCE.enabled() && ready; }
+	static volatile boolean ready;
+
+	/** First-person placement: vanilla's spot plus the player's offsets, facing the camera or side-on, plus motion. */
+	public static void place(com.mojang.blaze3d.vertex.PoseStack ps, boolean left) {
+		CustomTotem m = INSTANCE;
+		float side = left ? -1 : 1;
+		float t = (System.nanoTime() % 3_600_000_000_000L) / 1_000_000_000f * m.value(SPEED);
+		float bob = 0, sway = 0, spin = 0, bounce = 0;
+		switch (m.choice(MOTION)) {
+			case 1 -> bob = (float) Math.sin(t * 2.2) * 0.06f;
+			case 2 -> sway = (float) Math.sin(t * 1.8) * 12f;
+			case 3 -> spin = (t * 90f) % 360f;
+			case 4 -> bounce = (float) Math.abs(Math.sin(t * 3.0)) * 0.12f;
+			default -> {}
+		}
+		ps.translate(side * (1.13f / 16f + m.value(X) * 0.5f), 3.2f / 16f + m.value(Y) * 0.5f + bob + bounce, 1.13f / 16f);
+		float ry = m.on(FACE) ? 0 : -90f, rz = m.on(FACE) ? 0 : 25f;
+		ps.mulPose(new org.joml.Quaternionf().rotationXYZ(0, (float) Math.toRadians(side * (ry + spin)), (float) Math.toRadians(side * (rz + sway))));
+		float sc = 0.68f * m.value(SIZE);
+		ps.scale(sc, sc, sc);
 	}
 }
