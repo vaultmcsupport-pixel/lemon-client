@@ -32,8 +32,15 @@ public final class CustomTotem extends Module {
 		apply(mc, on);
 	}
 
+	private boolean upgraded;
 	public void tick(Minecraft mc) {
 		if (on(PICK)) { setValue(PICK, 0); pick(mc); }
+		// Packs made by the first version have vanilla's extruded model: give them the flat card once.
+		if (!upgraded && mc.player != null) {
+			upgraded = true;
+			Path m = pack(mc).resolve("assets/minecraft/models/item/totem_of_undying.json");
+			if (enabled() && Files.exists(texture(mc)) && !Files.exists(m)) { writeModel(mc); mc.reloadResourcePacks(); }
+		}
 	}
 
 	static Path pack(Minecraft mc) { return mc.gameDirectory.toPath().resolve("resourcepacks").resolve(DIR); }
@@ -58,9 +65,9 @@ public final class CustomTotem extends Module {
 		t.setDaemon(true); t.start();
 	}
 
-	/** Centre-crops to a square, scales to 128 px and writes the pack. */
+	/** Centre-crops to a square, scales to 512 px and writes the pack. */
 	private static void write(Minecraft mc, BufferedImage src) throws Exception {
-		int s = Math.min(src.getWidth(), src.getHeight()), n = 128;
+		int s = Math.min(src.getWidth(), src.getHeight()), n = Math.min(512, Math.max(16, Integer.highestOneBit(s)));
 		BufferedImage out = new BufferedImage(n, n, BufferedImage.TYPE_INT_ARGB);
 		var g = out.createGraphics();
 		g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
@@ -75,8 +82,29 @@ public final class CustomTotem extends Module {
 			+ ",\"min_format\":" + fmt + ",\"max_format\":" + fmt + "}}");
 	}
 
+	// A flat card instead of vanilla's extruded item: the extrusion turns photos into a black slab with speckles.
+	// Same hand, ground and frame positions as vanilla's item/generated; no shading, so the picture keeps its colours.
+	private static final String MODEL = "{\"gui_light\":\"front\",\"textures\":{\"0\":\"minecraft:item/totem_of_undying\",\"particle\":\"minecraft:item/totem_of_undying\"},"
+		+ "\"elements\":[{\"from\":[0,0,8],\"to\":[16,16,8],\"shade\":false,\"faces\":{"
+		+ "\"south\":{\"uv\":[0,0,16,16],\"texture\":\"#0\"},\"north\":{\"uv\":[16,0,0,16],\"texture\":\"#0\"}}}],"
+		+ "\"display\":{\"ground\":{\"rotation\":[0,0,0],\"translation\":[0,2,0],\"scale\":[0.5,0.5,0.5]},"
+		+ "\"head\":{\"rotation\":[0,180,0],\"translation\":[0,13,7],\"scale\":[1,1,1]},"
+		+ "\"thirdperson_righthand\":{\"rotation\":[0,0,0],\"translation\":[0,3,1],\"scale\":[0.55,0.55,0.55]},"
+		+ "\"firstperson_righthand\":{\"rotation\":[0,-90,25],\"translation\":[1.13,3.2,1.13],\"scale\":[0.68,0.68,0.68]},"
+		+ "\"fixed\":{\"rotation\":[0,180,0],\"scale\":[1,1,1]}}}";
+
+	private static void writeModel(Minecraft mc) {
+		try {
+			Path m = pack(mc).resolve("assets/minecraft/models/item/totem_of_undying.json");
+			if (Files.exists(m) && Files.readString(m).equals(MODEL)) return;
+			Files.createDirectories(m.getParent());
+			Files.writeString(m, MODEL);
+		} catch (Exception e) { net.lemonclient.mod.LemonClient.LOG.warn("Custom totem: could not write the model", e); }
+	}
+
 	/** Puts the pack on top of the player's packs (or takes it off) and reloads textures. */
 	private static void apply(Minecraft mc, boolean on) {
+		if (on && Files.exists(texture(mc))) writeModel(mc);
 		var repo = mc.getResourcePackRepository();
 		repo.reload();
 		List<String> sel = new ArrayList<>(repo.getSelectedIds());
